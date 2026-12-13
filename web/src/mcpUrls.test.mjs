@@ -18,8 +18,20 @@ test("addresses preserve legacy sqlmcp tokens in the path", () => {
   });
 });
 
-test("short base36 tokens work in gateway and instance URLs for both transports", () => {
+test("previous 32-character base36 tokens remain usable in URLs and configs", () => {
   const token = "sp-" + "0az9".repeat(8);
+  for (const transport of ["mcp", "sse"]) {
+    const addresses = mcpAddresses(origin, token, ["app"], transport);
+    assert.equal(addresses.gateway, `${origin}/t/${token}/${transport}`);
+    assert.equal(addresses.instances[0].url, `${origin}/t/${token}/db/app/${transport}`);
+    const config = JSON.parse(clientConfig(addresses));
+    assert.equal(config.mcpServers["sql-app"].url, addresses.instances[0].url);
+  }
+});
+
+test("UUID v4 base36 tokens work in gateway and instance URLs for both transports", () => {
+  const token = "sp-0054v5h7pgwk0ho3uvcz0nw8v";
+  assert.equal(token.length, 28);
   for (const transport of ["mcp", "sse"]) {
     const addresses = mcpAddresses(origin, token, ["app"], transport);
     assert.equal(addresses.gateway, `${origin}/t/${token}/${transport}`);

@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright, expect
 BASE = os.environ.get("UI_AUDIT_URL", "http://127.0.0.1:5187")
 OUT = Path(os.environ.get("UI_AUDIT_OUT", "/tmp/sqlx-ui-audit-20261213"))
 OUT.mkdir(parents=True, exist_ok=True)
-SECRET = "sp-" + "0az9" * 8
+SECRET = "sp-0054v5h7pgwk0ho3uvcz0nw8v"
 SESSION = "sqlsess_" + "cd" * 32
 NAME = "Production analytics / 财务数据库 " + "long-name-" * 8
 INSTANCE = dict(id="internal-primary-key", name=NAME, memo="Daily reports", driver="postgres", dialect="PostgreSQL", host="2001:db8::1", port="5432", database="analytics", user="report_reader", source="managed", status="available")

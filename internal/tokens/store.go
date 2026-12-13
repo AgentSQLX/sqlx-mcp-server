@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	_ "modernc.org/sqlite" // Registers the "sqlite" driver.
 )
 
@@ -416,16 +417,15 @@ func (s *store) forgetInstance(ctx context.Context, instance string) error {
 	return nil
 }
 
-// newTokenSecret samples uniformly from all 32-character base-36 strings
-// (about 165 bits of entropy). Leading zeroes preserve the fixed length.
+// newTokenSecret encodes a complete cryptographically random UUID v4 in base 36.
+// Its 122 random bits are preserved; leading zeroes keep the suffix at 25 chars.
 func newTokenSecret() (string, error) {
-	const length = 32
-	limit := new(big.Int).Exp(big.NewInt(36), big.NewInt(length), nil)
-	value, err := rand.Int(rand.Reader, limit)
+	const length = 25
+	id, err := uuid.NewRandom()
 	if err != nil {
 		return "", fmt.Errorf("tokens: generate secret: %w", err)
 	}
-	suffix := value.Text(36)
+	suffix := new(big.Int).SetBytes(id[:]).Text(36)
 	return "sp-" + strings.Repeat("0", length-len(suffix)) + suffix, nil
 }
 

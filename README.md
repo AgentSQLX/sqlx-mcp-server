@@ -446,9 +446,10 @@ instead. A browser that still holds the old token is asked to sign in again.
 
 ### MCP tokens
 
-Create tokens in the UI at `/tokens`. New tokens use `sp-` followed by 32 uniformly
-random lowercase letters and digits (`[0-9a-z]`): 35 characters in total, with
-about 165 bits of entropy. Existing `sqlmcp_` tokens remain valid unchanged;
+Create tokens in the UI at `/tokens`. New tokens use `sp-` followed by a complete
+UUID v4 encoded as 25 lowercase base-36 characters (`[0-9a-z]`, zero-padded):
+28 characters in total, with 122 random bits. UUIDs use a cryptographically secure
+random source. Existing `sqlmcp_` tokens and `sp-` tokens with 32-character suffixes remain valid unchanged;
 admin session tokens and internal IDs keep their existing formats.
 New tokens can be copied again through
 the authenticated administration API. Authentication uses a digest; a separate

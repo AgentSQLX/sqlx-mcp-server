@@ -32,6 +32,10 @@ var ErrClosed       error // Manager 已关闭
 > `sqlmcp_` token 保持有效。当前可恢复秘密使用独立加密存储，详见
 > [管理界面文档](../management-ui.md)。内部 ID 和管理员会话格式未改变。
 
+> 同日后续调整：新 token 改为 `sp-` 加完整 UUID v4 的 25 位补零 base-36
+> 编码（总长 28，UUID 含 122 位密码学安全随机位）。旧 `sqlmcp_` 与
+> 32 位 base-36 token 继续有效。项目没有用户 ID 模型，未拼接用户 ID。
+
 - 凭据只以 `SHA-256(token)` 十六进制摘要存储，明文仅出现在 `POST /api/tokens` 的 201 响应里。
   比较使用 `crypto/subtle.ConstantTimeCompare`；随机源为 `crypto/rand`
   （secret 形如 `sqlmcp_<64 hex>`，id 为 24 hex 字符）。

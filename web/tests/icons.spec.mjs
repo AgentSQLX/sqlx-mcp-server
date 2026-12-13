@@ -7,7 +7,7 @@ import { test, expect } from "@playwright/test";
 // mocked; the page comes from the real server at BASE_URL.
 
 const refused = "dial tcp 10.0.0.9:3306: connection refused";
-const secret = "sp-" + "0az9".repeat(8);
+const secret = "sp-0054v5h7pgwk0ho3uvcz0nw8v";
 // What signing in gives: a session, as the server issues them.
 const session = "sqlsess_" + "ab".repeat(32);
 const adminPassword = "correct horse battery";

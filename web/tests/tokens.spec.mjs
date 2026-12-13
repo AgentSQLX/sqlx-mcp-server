@@ -18,7 +18,7 @@ const mcpHeaders = {
   Accept: "application/json, text/event-stream",
   "Content-Type": "application/json",
 };
-const secret = "sp-" + "0az9".repeat(8);
+const secret = "sp-0054v5h7pgwk0ho3uvcz0nw8v";
 
 // mockApi answers /api as the server would, with the given instances and
 // tokens, and returns the bodies of the tokens created. A created token

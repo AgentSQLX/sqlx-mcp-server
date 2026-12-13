@@ -86,9 +86,10 @@ data directory securely; DSNs are protected by filesystem permissions, not encry
 The API returns no saved password, but it can send one elsewhere; see
 [Editing a saved connection](#editing-a-saved-connection).
 
-New MCP tokens have the format `sp-` plus 32 uniformly random `[0-9a-z]`
-characters (35 characters total, about 165 bits of entropy). Existing
-`sqlmcp_` tokens remain valid; admin session and internal ID formats are unchanged.
+New MCP tokens have the format `sp-` plus the complete UUID v4 value encoded as
+25 zero-padded base-36 characters (`[0-9a-z]`): 28 characters total and 122 random
+bits from a cryptographically secure random source. Existing `sqlmcp_` and
+`sp-` tokens with 32-character suffixes remain valid; admin session and internal ID formats are unchanged.
 New tokens support repeat copying through `GET /api/tokens/{id}/secret` behind
 admin authentication. Authentication uses digests, while recoverable secrets are
 AES-GCM encrypted in `tokens.sqlite` with an owner-only `tokens.key`; back up both.

@@ -690,13 +690,43 @@ test("token rows keep their words and get icon buttons", async ({ page }) => {
   const reader = page.getByTestId("token-row-reader"),
     writer = page.getByTestId("token-row-writer");
   await expect(reader).toContainText("Read only");
-  await expect(writer).toContainText("Allow writes");
+  await expect(writer).toContainText("Read / Write");
   await expect(reader.getByTestId("token-scope")).toHaveText("All instances");
-  await expect(writer.getByTestId("token-scope")).toHaveText("app");
+  await expect(writer.getByTestId("token-scope")).toHaveText("Selected instances");
+  await expectIconButton(page, reader.getByTestId("token-copy"), "Copy configuration");
+  await expectIconButton(page, reader.getByTestId("token-edit"), "Edit permissions");
   await expectIconButton(page, reader.getByTestId("token-revoke"), "Revoke");
 });
 
-test("the dialogs submit with icons and keep their explanations", async ({
+test("opaque tokens can be copied and edited while JWT permissions stay disabled", async ({ page }) => {
+  await open(page);
+  let token = { ...tokens[0], format: "opaque", editable: true, can_copy: true };
+  const jwt = { ...tokens[1], id: "jwt", name: "jwt", format: "jwt", editable: false, can_copy: false };
+  let patch;
+  await page.route("**/api/tokens", (route) => route.fulfill({ json: { tokens: [token, jwt] } }));
+  await page.route("**/api/tokens/t1/secret", (route) => route.fulfill({ json: { token: secret } }));
+  await page.route("**/api/tokens/t1", (route) => {
+    patch = route.request().postDataJSON();
+    token = { ...token, ...patch };
+    return route.fulfill({ json: token });
+  });
+  await page.getByTestId("nav-tokens").click();
+  const row = page.getByTestId("token-row-reader");
+  await row.getByTestId("token-copy").click();
+  await expect(page.getByTestId("token-secret")).toHaveText(secret);
+  await closeDialog(page);
+  await row.getByTestId("token-edit").click();
+  await expect(page.getByTestId("token-name")).toHaveValue("reader");
+  await page.getByTestId("token-allow-execute").click();
+  await page.getByTestId("token-save").click();
+  await expect(row).toContainText("Read / Write");
+  expect(patch).toEqual({ name: "reader", allow_execute: true, instances: null });
+  const immutable = page.getByTestId("token-row-jwt");
+  await expect(immutable.getByTestId("token-edit")).toBeDisabled();
+  await expect(immutable.getByTestId("token-copy")).toBeDisabled();
+});
+
+test("dialogs use named icon actions and concise confirmation", async ({
   page,
 }) => {
   await open(page);
@@ -708,8 +738,8 @@ test("the dialogs submit with icons and keep their explanations", async ({
 
   await page.getByTestId("instance-row-app").getByTestId("instance-delete").click();
   await dialogOpen(page);
-  await expect(dialog).toContainText("Delete or revoke this item?");
-  await expect(dialog).toContainText("This removes the selected item.");
+  await expect(dialog).toContainText("Delete App?");
+  await expect(dialog).not.toContainText("This removes the selected item.");
   await expectIconButton(page, page.getByTestId("confirm-delete"), "Confirm");
   await closeDialog(page);
 
@@ -720,7 +750,8 @@ test("the dialogs submit with icons and keep their explanations", async ({
   await expectIconButton(page, page.getByTestId("token-save"), "Save");
   await page.getByTestId("token-save").click();
   await expect(page.getByTestId("token-secret")).toHaveText(secret);
-  await expect(page.getByText("Copy now. This token is shown only once.")).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(page.getByText("Copy now. This token is shown only once.")).toHaveCount(0);
 });
 
 test("signing in submits with an icon", async ({ page }) => {
@@ -753,7 +784,8 @@ test("no button on any page or dialog is without a name", async ({ page }) => {
   await expect(page.getByTestId("table-row-users")).toBeVisible();
   await check("schema listing");
   await page.getByTestId("instance-add").click();
-  await expect(page.getByTestId("instance-id")).toBeVisible();
+  await expect(page.getByTestId("instance-name")).toBeVisible();
+  await expect(page.getByTestId("instance-id")).toHaveCount(0);
   await check("add instance");
   await closeDialog(page);
   await page.getByTestId("nav-tokens").click();
@@ -766,7 +798,8 @@ test("no button on any page or dialog is without a name", async ({ page }) => {
   await page.getByTestId("token-save").click();
   await expect(page.getByTestId("token-secret")).toBeVisible();
   await check("new token and its addresses");
-  // Saving closed the form; its mask is gone before the header can be used.
+  // The copy dialog stays open until dismissed.
+  await closeDialog(page);
   await expect(page.getByRole("dialog")).toBeHidden();
   await page.getByTestId("admin-change-password").click();
   await expect(page.getByTestId("admin-change-current")).toBeVisible();

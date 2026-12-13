@@ -6,6 +6,7 @@ import {
   AddIcon,
   BrandIcon,
   BrowseIcon,
+  CopyIcon,
   DefaultIcon,
   DeleteIcon,
   EditIcon,
@@ -125,6 +126,9 @@ function App() {
     if (adminTurn.current === turn) setAdmin(status);
   }
   const savingRef = useRef(false);
+  const deletingRef = useRef(false);
+  const [deleting, setDeleting] = S(false);
+  const copyTurn = useRef(0);
   const [saving, savingState] = S(false);
   const metadataTurn = useRef(0);
   const [metadata, setMetadata] = S({ loading: false, error: "" });
@@ -197,6 +201,7 @@ function App() {
   // signOut forgets the session and everything loaded with it. Replies to
   // requests still in flight are dropped, so nothing comes back on screen.
   function signOut() {
+    copyTurn.current++;
     cancelEditLoad();
     forgetToken();
     adminTurn.current++;
@@ -251,6 +256,7 @@ function App() {
   }
   useEffect(() => {
     const back = () => {
+      copyTurn.current++;
       cancelEditLoad();
       V(location.pathname === "/tokens" ? "tokens" : "instances");
       B(null);
@@ -264,6 +270,7 @@ function App() {
     return () => window.removeEventListener("popstate", back);
   }, []);
   function nav(v) {
+    copyTurn.current++;
     cancelEditLoad();
     V(v);
     B(null);
@@ -354,7 +361,7 @@ function App() {
           />
         </Space>
       </header>
-      {error && (
+      {error && !form && (
         <Alert
           type="error"
           showIcon
@@ -379,7 +386,7 @@ function App() {
           type="success"
           showIcon
           data-testid="admin-password-changed"
-          message="Password changed. Every other session was signed out."
+          message="Password changed"
           closable
           onClose={() => setChanged(false)}
         />
@@ -411,7 +418,6 @@ function App() {
                   {i.host && <div title="Host and port">{i.host.includes(":") ? `[${i.host}]` : i.host}{i.port ? `:${i.port}` : ""}</div>}
                   {i.database && <div title="Database">{i.database}</div>}
                   {i.user && <div title="User">{i.user}</div>}
-                  {i.name && i.name !== i.id && <div className="instance-secondary" title="ID">{i.id}</div>}
                   {i.memo && <div className="instance-secondary">{i.memo}</div>}
                 </div>
                 <Space wrap>
@@ -462,7 +468,7 @@ function App() {
                     disabled={i.source && i.source !== "managed"}
                     onClick={() => {
                       cancelEditLoad();
-                      X({ path: "/instances/" + i.id, instance: true });
+                      X({ path: "/instances/" + encodeURIComponent(i.id), instance: true, name: i.name || i.id });
                     }}
                   />
                   <InstanceStatus instance={i} tested={status[i.id]} />
@@ -471,7 +477,8 @@ function App() {
             ))}
           </section>
           {browse && (
-            <Card title={withIcon(<BrowseIcon />, "Tables and views")}>
+            <Card title={withIcon(<BrowseIcon />, instances.find((i) => i.id === browse.id)?.name || "Tables and views")}>
+              <div className="schema-objects">
               {objects.map((o, n) => (
                 <Button
                   key={n}
@@ -496,6 +503,8 @@ function App() {
                   }
                 />
               )}
+              </div>
+              {objects.length === 0 && !metadata.loading && <Typography.Text type="secondary">No tables or views</Typography.Text>}
               {metadata.loading && (
                 <p data-testid="metadata-progress" role="status">Loading metadata…</p>
               )}
@@ -512,6 +521,7 @@ function App() {
         </>
       ) : (
         <>
+          <div className="collection-heading">
           <h2>{withIcon(<TokenIcon />, "Access tokens")}</h2>
           <IconButton
             data-testid="token-add"
@@ -529,28 +539,7 @@ function App() {
               });
             }}
           />
-          {issued && (
-            <Alert
-              type="warning"
-              showIcon
-              message="Copy now. This token is shown only once."
-              description={
-                <>
-                  <Typography.Text copyable={{ text: issued.token }}>
-                    <code data-testid="token-secret">{issued.token}</code>
-                  </Typography.Text>
-                  <TokenAddresses
-                    token={issued.token}
-                    all={issued.all_instances !== false}
-                    ids={addressIds(
-                      issued,
-                      instances.map((i) => i.id),
-                    )}
-                  />
-                </>
-              }
-            />
-          )}
+          </div>
           <section>
             {tokens.map((t) => (
               <Card
@@ -561,7 +550,7 @@ function App() {
                 <Tag
                   icon={t.allow_execute ? <WritesIcon /> : <ReadOnlyIcon />}
                 >
-                  {t.allow_execute ? "Allow writes" : "Read only"}
+                  {t.allow_execute ? "Read / Write" : "Read only"}
                 </Tag>
                 <span data-testid="token-scope">
                   {scopeTags(t).map(({ kind, label, warning }) => (
@@ -574,13 +563,33 @@ function App() {
                     </Tag>
                   ))}
                 </span>
+                <Space>
+                <IconButton
+                  data-testid="token-copy"
+                  label={t.can_copy === false ? "Original token unavailable" : "Copy configuration"}
+                  icon={<CopyIcon />}
+                  disabled={t.can_copy === false}
+                  onClick={() => run(async () => {
+                    const turn = ++copyTurn.current;
+                    const secret = await api("/tokens/" + encodeURIComponent(t.id) + "/secret");
+                    if (turn === copyTurn.current) Q({ ...t, ...secret });
+                  })}
+                />
+                <IconButton
+                  data-testid="token-edit"
+                  label={t.editable === false || t.format === "jwt" ? "JWT permissions cannot be edited" : "Edit permissions"}
+                  icon={<EditIcon />}
+                  disabled={t.editable === false || t.format === "jwt"}
+                  onClick={() => F({ ...t, kind: "token", edit: true })}
+                />
                 <IconButton
                   danger
                   data-testid="token-revoke"
                   label="Revoke"
                   icon={<DeleteIcon />}
-                  onClick={() => X({ path: "/tokens/" + t.id })}
+                  onClick={() => X({ path: "/tokens/" + encodeURIComponent(t.id), name: t.name })}
                 />
+                </Space>
               </Card>
             ))}
           </section>
@@ -590,7 +599,7 @@ function App() {
         open={!!form}
         title={
           form?.kind === "token"
-            ? withIcon(<TokenIcon />, "Create access token")
+            ? withIcon(<TokenIcon />, form.edit ? "Edit access token" : "Create access token")
             : form?.edit
               ? withIcon(<EditIcon />, "Edit instance")
               : withIcon(<AddIcon />, "Add instance")
@@ -609,15 +618,16 @@ function App() {
               savingState(true);
               run(async () => {
                 if (form.kind === "token") {
-                  const r = await api("/tokens", "POST", {
+                  const r = await api(form.edit ? "/tokens/" + encodeURIComponent(form.id) : "/tokens", form.edit ? "PATCH" : "POST", {
                     name: form.name,
                     allow_execute: form.allow_execute,
-                    ...scopeRequest({
+                    ...(form.edit && !form.all_instances && form.instances.length === 0 ? { instances: [] } : scopeRequest({
                       all: form.all_instances,
                       ids: form.instances,
-                    }),
+                    })),
+                    ...(form.edit && form.all_instances ? { instances: null } : {}),
                   });
-                  Q(r);
+                  if (!form.edit) Q(r);
                 } else {
                   const { path, method, body } = saveRequest(form);
                   await api(path, method, body);
@@ -637,18 +647,6 @@ function App() {
               });
             }}
           >
-            {form.kind === "instance" && (
-              <label>
-                ID
-                <Input
-                  required
-                  disabled={form.edit}
-                  data-testid="instance-id"
-                  value={form.id}
-                  onChange={(e) => F({ ...form, id: e.target.value })}
-                />
-              </label>
-            )}
             <label>
               {form.kind === "instance" ? "Instance name" : "Token name"}
               <Input
@@ -690,11 +688,11 @@ function App() {
                   options={[
                     {
                       value: "all",
-                      label: "Every instance, including ones added later",
+                      label: "All instances",
                     },
                     {
                       value: "some",
-                      label: "Only the instances chosen here",
+                      label: "Selected instances",
                       disabled: instances.length === 0,
                     },
                   ]}
@@ -710,7 +708,7 @@ function App() {
                       onChange={(ids) => F({ ...form, instances: ids })}
                       options={instances.map((i) => ({
                         value: i.id,
-                        label: i.id,
+                        label: i.name || i.id,
                       }))}
                     />
                   </label>
@@ -734,16 +732,39 @@ function App() {
         )}
       </Modal>
       <Modal
+        open={!!issued}
+        title={withIcon(<CopyIcon />, issued?.name || "Copy configuration")}
+        onCancel={() => { copyTurn.current++; Q(null); }}
+        footer={null}
+        destroyOnHidden
+      >
+        {issued && <>
+        <Typography.Paragraph copyable={{ text: issued.token }}>
+          <code data-testid="token-secret">{issued.token}</code>
+        </Typography.Paragraph>
+        <TokenAddresses
+          token={issued.token}
+          all={issued.all_instances !== false}
+          ids={addressIds(issued, instances.map((i) => i.id))}
+          instances={instances}
+        /></>}
+      </Modal>
+      <Modal
         open={!!del}
-        title={withIcon(<DeleteIcon />, "Delete or revoke this item?")}
-        onCancel={() => X(null)}
+        title={withIcon(<DeleteIcon />, `${del?.instance ? "Delete" : "Revoke"} ${del?.name || ""}?`)}
+        onCancel={() => { if (!deletingRef.current) X(null); }}
         footer={
           <IconButton
             danger
             data-testid="confirm-delete"
-            label="Confirm"
+            label={del?.instance ? "Delete instance" : "Revoke token"}
             icon={<DeleteIcon />}
-            onClick={() =>
+            loading={deleting}
+            disabled={deleting}
+            onClick={() => {
+              if (deletingRef.current) return;
+              deletingRef.current = true;
+              setDeleting(true);
               run(async () => {
                 await api(del.path, "DELETE");
                 if (del.instance) discardTest(del.path.split("/").pop());
@@ -752,16 +773,17 @@ function App() {
                 clearMetadata();
                 B(null);
                 await load();
-              })
-            }
+              }).finally(() => {
+                deletingRef.current = false;
+                setDeleting(false);
+              });
+            }}
           />
         }
       >
-        This removes the selected item.
         {del?.instance && (
           <p data-testid="delete-instance-tokens">
-            Tokens limited to this instance lose it for good: an instance added
-            later under the same ID is not theirs.
+            This also removes its token grants.
           </p>
         )}
       </Modal>

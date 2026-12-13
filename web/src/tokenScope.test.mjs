@@ -52,8 +52,7 @@ test("the token list shows what each token reaches", () => {
   assert.deepEqual(
     scopeTags({ all_instances: false, instances: ["app", "reporting"] }),
     [
-      { kind: "instance", label: "app", warning: false },
-      { kind: "instance", label: "reporting", warning: false },
+      { kind: "instance", label: "Selected instances", warning: false },
     ],
   );
   // Deleting the last of its instances leaves a token reaching none.

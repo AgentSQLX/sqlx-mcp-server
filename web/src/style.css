@@ -16,11 +16,11 @@ main {
 .instance-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
 }
-.instance-grid > .ant-card { min-width: 0; }
+.instance-grid > .ant-card { min-width: 0; display: flex; flex-direction: column; }
 .instance-grid .ant-card-body {
   display: flex;
   flex-direction: column;
-  height: calc(100% - 56px);
+  flex: 1;
 }
 .instance-details {
   flex: 1;
@@ -43,6 +43,18 @@ header {
   align-items: center;
   border-bottom: 1px solid #ddd;
   margin-bottom: 24px;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.collection-heading h2 { font-size: 20px; line-height: 28px; font-weight: 600; }
+.schema-objects { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.ant-card-head-title { white-space: normal !important; overflow-wrap: anywhere; }
+.ant-modal-body form > .ant-btn:last-child,
+.ant-modal-body form > .icon-button-disabled:last-child { display: block; margin: 16px 0 0 auto; }
+.token-addresses pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ant-modal-body code { overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  .ant-btn { min-width: 44px; min-height: 44px; }
 }
 section {
   display: grid;
@@ -89,10 +101,7 @@ pre {
   display: grid;
   grid-template-columns: repeat(3, minmax(95px, 1fr));
   gap: 8px;
-  max-width: 360px;
-}
-.database-picker {
-  max-width: calc(100vw - 48px);
+  max-width: min(360px, calc(100vw - 64px));
 }
 @media (max-width: 600px) {
   .database-picker {

@@ -427,9 +427,6 @@ export function ChangePasswordDialog({
           problem={repeatProblem(password, confirm)}
         />
         <Notice notice={notice} left={left} testId="admin-change-notice" />
-        <p className="admin-hint">
-          Every other session is signed out; this one stays.
-        </p>
         <IconButton
           type="primary"
           htmlType="submit"

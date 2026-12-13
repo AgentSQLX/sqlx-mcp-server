@@ -14,6 +14,7 @@ import {
   CloseCircleFilled,
   CloudServerOutlined,
   CodeOutlined,
+  CopyOutlined,
   ConsoleSqlOutlined,
   DatabaseOutlined,
   DeleteOutlined,
@@ -71,6 +72,7 @@ export const SaveIcon = decorative(SaveOutlined);
 export const TestIcon = decorative(ApiOutlined);
 export const BrowseIcon = decorative(TableOutlined);
 export const EditIcon = decorative(EditOutlined);
+export const CopyIcon = decorative(CopyOutlined);
 export const DeleteIcon = decorative(DeleteOutlined);
 export const NextIcon = decorative(RightOutlined);
 export const MoreIcon = decorative(DownOutlined);

@@ -39,3 +39,23 @@ export function clientConfig({ transport, gateway, instances }) {
   for (const { id, url } of instances) servers[`sql-${id}`] = { type, url };
   return JSON.stringify({ mcpServers: servers }, null, 2);
 }
+
+// Desktop's local JSON config uses stdio, bridged by mcp-remote.
+export function connectionConfig({ format = "url", url, transport = "mcp", name = "sql" }) {
+  if (!Object.hasOwn(configTypes, transport)) throw new Error("unknown transport");
+  const endpoint = new URL(url);
+  if (!["http:", "https:"].includes(endpoint.protocol)) throw new Error("HTTP URL required");
+  if (format === "url") return url;
+  const args = ["-y", "mcp-remote", url];
+  if (endpoint.protocol === "http:") args.push("--allow-http");
+  if (transport === "sse") args.push("--transport", "sse-only");
+  if (format === "claude-desktop") {
+    return JSON.stringify({ mcpServers: { [name]: { command: "npx", args } } }, null, 2);
+  }
+  if (format === "codex") {
+    const table = `[mcp_servers.${JSON.stringify(name)}]`;
+    if (transport === "sse") return `${table}\ncommand = "npx"\nargs = ${JSON.stringify(args)}\n`;
+    return `${table}\nurl = ${JSON.stringify(url)}\n`;
+  }
+  throw new Error("unknown client format");
+}

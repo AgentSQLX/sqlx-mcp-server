@@ -446,8 +446,12 @@ instead. A browser that still holds the old token is asked to sign in again.
 
 ### MCP tokens
 
-Create tokens in the UI at `/tokens`. Tokens are displayed only at creation and
-stored as digests. With a new token, the UI lists ready-to-paste addresses that
+Create tokens in the UI at `/tokens`. New tokens can be copied again through
+the authenticated administration API. Authentication uses a digest; a separate
+AES-GCM encrypted copy is stored in `tokens.sqlite` with its owner-only key in
+`tokens.key`. Back up and restore both files together. Older hash-only tokens
+remain valid but cannot be recovered; create replacements to enable copying.
+The UI lists ready-to-paste addresses that
 carry it, for the gateway and for each instance the token reaches, and a client
 config with one server per instance, or the gateway when there is no instance.
 `allow_execute=false` blocks the `execute` tool; database
@@ -482,8 +486,13 @@ A limited token reaches its instances and no other:
 - The fixed routes of another instance, `/db/<id>/...` with or without
   `/t/<token>/`, answer 404, as for an instance that does not exist.
 
-`AUTH_TOKEN` reaches every instance. The instances are set when the token is
-created; to change them, create a new token and revoke the old one.
+`AUTH_TOKEN` reaches every instance. Managed tokens are opaque credentials,
+not JWTs. `PATCH /api/tokens/{id}` accepts optional `name`, `allow_execute` and
+`instances`; omitted fields keep their values, `instances: null` grants every
+instance, and `instances: []` grants none. Changes apply on the next tool call.
+`GET /api/tokens/{id}/secret` returns `{token}` to an authenticated administrator;
+hash-only tokens return 409 and revoked or missing tokens return 404. Lists never
+include the secret; `format`, `editable` and `can_copy` describe available actions.
 
 Grants follow the instance ID: editing an instance's name, notes or connection
 string keeps them. Deleting an instance removes it from every token, and an

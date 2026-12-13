@@ -175,7 +175,7 @@ func TestHandlerValidation(t *testing.T) {
 		{name: "trailing data", method: http.MethodPost, path: "/api/tokens", body: `{"name":"a"}{"name":"b"}`, want: http.StatusBadRequest},
 		{name: "wrong content type", method: http.MethodPost, path: "/api/tokens", ctype: "text/plain", body: `{"name":"a"}`, want: http.StatusUnsupportedMediaType},
 		{name: "collection PUT", method: http.MethodPut, path: "/api/tokens", body: `{}`, want: http.StatusMethodNotAllowed, allow: "GET, HEAD, POST"},
-		{name: "item GET", method: http.MethodGet, path: "/api/tokens/abc", want: http.StatusMethodNotAllowed, allow: "DELETE"},
+		{name: "item GET", method: http.MethodGet, path: "/api/tokens/abc", want: http.StatusMethodNotAllowed, allow: "DELETE, PATCH"},
 		{name: "unknown path", method: http.MethodGet, path: "/api/other", want: http.StatusNotFound},
 		{name: "nested path", method: http.MethodDelete, path: "/api/tokens/a/b", want: http.StatusNotFound},
 		{name: "missing id", method: http.MethodDelete, path: "/api/tokens/", want: http.StatusMethodNotAllowed},

@@ -86,7 +86,13 @@ data directory securely; DSNs are protected by filesystem permissions, not encry
 The API returns no saved password, but it can send one elsewhere; see
 [Editing a saved connection](#editing-a-saved-connection).
 
-Tokens are shown only at creation and stored as digests. Next to a new token,
+New tokens support repeat copying through `GET /api/tokens/{id}/secret` behind
+admin authentication. Authentication uses digests, while recoverable secrets are
+AES-GCM encrypted in `tokens.sqlite` with an owner-only `tokens.key`; back up both.
+Older hash-only tokens return 409 when copied and need replacement for this action.
+Token lists return no secret. Opaque token permissions can be changed with
+`PATCH /api/tokens/{id}`: omitted fields remain unchanged, `instances: null`
+means all instances and `instances: []` means none. Next to a token,
 the UI lists the addresses that carry it in the path, built from the address the
 browser uses: `/t/TOKEN/mcp` for the gateway and `/t/TOKEN/db/ID/mcp` for each
 instance the token reaches, each with a copy button. A switch turns them into

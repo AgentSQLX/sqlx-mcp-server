@@ -94,10 +94,19 @@ with sync_playwright() as p:
         page = browser.new_page(viewport={"width": width, "height": 1000})
         page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=BASE)
         page_errors = []
+        asset_failures = []
+        loaded_assets = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.on("response", lambda response: asset_failures.append((response.status, response.url)) if "/assets/" in response.url and response.status >= 400 else None)
+        page.on("requestfailed", lambda request: asset_failures.append((request.failure, request.url)) if "/assets/" in request.url else None)
+        page.on("request", lambda request: loaded_assets.append(request.url) if "/assets/" in request.url else None)
         state = mock(page)
         page.goto(BASE)
         page.wait_for_load_state("networkidle")
+        production_assets = any(url.endswith(".js") for url in loaded_assets)
+        if production_assets:
+            assert any("InstancesPage-" in url for url in loaded_assets), ("Initial instance route did not load its production chunk", loaded_assets, page_errors)
+            assert not any("TokensPage-" in url for url in loaded_assets), "Token route loaded before navigation"
         shot(page, "instances", width)
         row = page.get_by_test_id("instance-row-" + INSTANCE["id"])
         button = row.get_by_test_id("instance-test")
@@ -133,6 +142,9 @@ with sync_playwright() as p:
         shot(page, "instance-delete", width)
         close(page)
         page.get_by_test_id("nav-tokens").click()
+        if production_assets:
+            expect(page.get_by_test_id("token-row-Reader")).to_be_visible()
+            assert any("TokensPage-" in url for url in loaded_assets), "Token route did not load on navigation"
         shot(page, "tokens", width)
         expect(page.get_by_test_id("token-row-Signed JWT").get_by_test_id("token-edit")).to_be_disabled()
         reader = page.get_by_test_id("token-row-Reader")
@@ -196,7 +208,15 @@ with sync_playwright() as p:
         page.get_by_test_id("token-row-Reader").get_by_test_id("token-revoke").click()
         shot(page, "token-revoke", width)
         close(page)
+        if production_assets:
+            loaded_assets.clear()
+            page.goto(BASE + "/tokens")
+            page.wait_for_load_state("networkidle")
+            expect(page.get_by_test_id("token-row-Reader")).to_be_visible()
+            assert any("TokensPage-" in url for url in loaded_assets), "Direct token route did not load"
+            assert not any("InstancesPage-" in url for url in loaded_assets), "Direct token route loaded the instance page"
         assert not page_errors, page_errors
+        assert not asset_failures, asset_failures
         page.close()
         for phase in ("login", "setup", "token", "unavailable"):
             page = browser.new_page(viewport={"width": width, "height": 1000})

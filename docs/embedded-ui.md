@@ -2,6 +2,17 @@
 
 Build with `cd web && npm ci && npm run build`, then build the Go binary. Assets are committed in internal/webui/assets so ordinary Go builds also work. CI rebuilds the bundle with Node 24 and fails when the committed assets differ, so commit the rebuilt assets with every change under `web/`. Node is only needed to build and test the UI, not to run the server. Mount webui.Handler() at `/`; mount management `/api/` handlers separately first. UI navigation supports `/instances` and `/tokens` without runtime CDN access.
 
+The instance and token pages load through React lazy imports. Vite 8's
+`build.rolldownOptions.output.codeSplitting` separates React and Ant Design
+dependencies from application code; lower-level UI dependencies stay in a
+separate vendor chunk, keeping the normal chunk warning threshold. Commit every emitted JS and
+CSS file: `//go:embed assets/*` includes nested chunk files recursively. Build
+the frontend before compiling Go so the binary contains matching entry files
+and dynamic imports. Hashed assets use immutable caching; HTML is revalidated.
+The Go tests check the embedded asset bytes and references. The browser audit
+also supports the compiled Go server and checks route chunks load on demand,
+including direct navigation to `/tokens`, with no failed static asset requests.
+
 The interface manages instances, connection tests, defaults, metadata browsing, token creation, permission editing and revocation. **Edit** shows a saved connection without its secrets, and a secret left blank keeps its saved value (see [Connection form](#connection-form)). MCP token secrets are fetched only when copying; they are not persisted by the frontend. The admin credential is different; it is described under [Signing in](#signing-in). SQL execution and row previews are intentionally absent. Metadata naming groups can be expanded and pages followed.
 
 Module browser acceptance uses mocked API responses with actual embedded assets. Full application acceptance must mount the real instance, metadata and token APIs. A session (or the `ADMIN_TOKEN`) remains required on every `/api` call except the three sign-in routes; the backend has no rule about `Origin`.

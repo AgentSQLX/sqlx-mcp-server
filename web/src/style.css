@@ -146,6 +146,20 @@ h2 > .anticon:first-child {
 .icon-default {
   color: #c27a00;
 }
+.icon-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 32px;
+  font-size: 16px;
+  vertical-align: middle;
+}
+.icon-indicator:focus-visible {
+  outline: 2px solid #1677ff;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
 .icon-writes {
   color: #d46b08;
 }

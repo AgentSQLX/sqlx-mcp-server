@@ -17,7 +17,7 @@ RESULTS = []
 
 
 def mock(page, auth="ready"):
-    state = dict(auth=auth, signed=auth == "ready", tokens=[dict(TOKEN), dict(TOKEN, id="jwt-1", name="Signed JWT", format="jwt", editable=False), dict(TOKEN, id="legacy-1", name="Legacy", can_copy=False)], instances=[dict(INSTANCE)])
+    state = dict(auth=auth, signed=auth == "ready", tokens=[dict(TOKEN), dict(TOKEN, id="jwt-1", name="Signed JWT", format="jwt", editable=False), dict(TOKEN, id="legacy-1", name="Legacy", can_copy=False)], instances=[dict(INSTANCE)], secret_requests=[])
 
     def route_handler(route):
         request = route.request
@@ -53,6 +53,7 @@ def mock(page, auth="ready"):
         elif path == "/api/tokens":
             data = {"tokens": state["tokens"]}
         elif path.endswith("/secret"):
+            state["secret_requests"].append(path)
             data = {"token": SECRET}
         elif path.startswith("/api/tokens/") and method == "PATCH":
             current = next(t for t in state["tokens"] if t["id"] == path.split("/")[-1])
@@ -94,7 +95,7 @@ with sync_playwright() as p:
         page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=BASE)
         page_errors = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
-        mock(page)
+        state = mock(page)
         page.goto(BASE)
         page.wait_for_load_state("networkidle")
         shot(page, "instances", width)
@@ -134,7 +135,30 @@ with sync_playwright() as p:
         page.get_by_test_id("nav-tokens").click()
         shot(page, "tokens", width)
         expect(page.get_by_test_id("token-row-Signed JWT").get_by_test_id("token-edit")).to_be_disabled()
-        expect(page.get_by_test_id("token-row-Legacy").get_by_test_id("token-copy")).to_be_disabled()
+        reader = page.get_by_test_id("token-row-Reader")
+        read_icon = reader.get_by_role("img", name="Read", exact=True)
+        expect(read_icon).to_have_text("")
+        read_icon.hover()
+        expect(page.get_by_role("tooltip", name="Read", exact=True)).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("tooltip", name="Read", exact=True)).to_be_hidden()
+        page.mouse.move(0, 0)
+        scope_icon = reader.get_by_test_id("token-scope").get_by_role("img")
+        expect(scope_icon).to_have_accessible_name("Selected instances")
+        scope_icon.focus()
+        expect(page.get_by_role("tooltip", name="Selected instances", exact=True)).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("tooltip", name="Selected instances", exact=True)).to_be_hidden()
+        legacy = page.get_by_test_id("token-row-Legacy").get_by_test_id("token-copy")
+        expect(legacy).to_be_enabled()
+        expect(legacy).to_have_accessible_name("Connect MCP")
+        legacy.click()
+        expect(page.get_by_test_id("token-client-config")).to_have_count(0)
+        page.get_by_test_id("token-original-input").fill(SECRET)
+        expect(page.get_by_test_id("token-client-config")).to_contain_text(SECRET)
+        assert not any("legacy-1/secret" in path for path in state["secret_requests"])
+        shot(page, "legacy-connect", width)
+        close(page)
         page.get_by_test_id("token-row-Reader").get_by_test_id("token-edit").click()
         expect(page.get_by_test_id("token-instances")).to_contain_text(NAME)
         shot(page, "token-edit", width)

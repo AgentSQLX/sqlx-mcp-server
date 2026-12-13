@@ -2,11 +2,12 @@ import { ChangePasswordDialog, SignInDialog } from "./AdminDialogs.jsx";
 import ConnectionFields from "./ConnectionFields.jsx";
 import TokenAddresses from "./TokenAddresses.jsx";
 import IconButton from "./IconButton.jsx";
+import IconIndicator from "./IconIndicator.jsx";
 import {
   AddIcon,
   BrandIcon,
   BrowseIcon,
-  CopyIcon,
+  ConnectIcon,
   DefaultIcon,
   DeleteIcon,
   EditIcon,
@@ -547,30 +548,30 @@ function App() {
                 data-testid={"token-row-" + t.name}
                 title={t.name}
               >
-                <Tag
-                  icon={t.allow_execute ? <WritesIcon /> : <ReadOnlyIcon />}
-                >
-                  {t.allow_execute ? "Read / Write" : "Read only"}
-                </Tag>
+                <Space wrap>
+                <IconIndicator icon={<ReadOnlyIcon />} label="Read" />
+                {t.allow_execute && <IconIndicator icon={<WritesIcon />} label="Write" />}
                 <span data-testid="token-scope">
                   {scopeTags(t).map(({ kind, label, warning }) => (
-                    <Tag
+                    <IconIndicator
                       key={label}
-                      color={warning ? "warning" : "blue"}
+                      label={label}
+                      warning={warning}
                       icon={<ScopeIcon kind={kind} />}
-                    >
-                      {label}
-                    </Tag>
+                    />
                   ))}
                 </span>
                 <Space>
                 <IconButton
                   data-testid="token-copy"
-                  label={t.can_copy === false ? "Original token unavailable" : "Copy configuration"}
-                  icon={<CopyIcon />}
-                  disabled={t.can_copy === false}
+                  label="Connect MCP"
+                  icon={<ConnectIcon />}
                   onClick={() => run(async () => {
                     const turn = ++copyTurn.current;
+                    if (t.can_copy === false) {
+                      Q({ ...t, token: "" });
+                      return;
+                    }
                     const secret = await api("/tokens/" + encodeURIComponent(t.id) + "/secret");
                     if (turn === copyTurn.current) Q({ ...t, ...secret });
                   })}
@@ -589,6 +590,7 @@ function App() {
                   icon={<DeleteIcon />}
                   onClick={() => X({ path: "/tokens/" + encodeURIComponent(t.id), name: t.name })}
                 />
+                </Space>
                 </Space>
               </Card>
             ))}
@@ -733,21 +735,35 @@ function App() {
       </Modal>
       <Modal
         open={!!issued}
-        title={withIcon(<CopyIcon />, issued?.name || "Copy configuration")}
+        title={withIcon(<ConnectIcon />, `Connect MCP${issued?.name ? " · " + issued.name : ""}`)}
         onCancel={() => { copyTurn.current++; Q(null); }}
         footer={null}
         destroyOnHidden
       >
         {issued && <>
-        <Typography.Paragraph copyable={{ text: issued.token }}>
+        {issued.can_copy === false && <label>
+          Original token
+          <Input.Password
+            aria-label="Original token"
+            aria-describedby="token-original-help"
+            autoComplete="off"
+            data-testid="token-original-input"
+            value={issued.token}
+            onChange={(event) => Q({ ...issued, token: event.target.value })}
+          />
+          <Typography.Text id="token-original-help" type="secondary">Only its hash was stored. Paste the original token.</Typography.Text>
+        </label>}
+        {issued.token && <>
+        {issued.can_copy !== false && <Typography.Paragraph copyable={{ text: issued.token }}>
           <code data-testid="token-secret">{issued.token}</code>
-        </Typography.Paragraph>
+        </Typography.Paragraph>}
         <TokenAddresses
           token={issued.token}
           all={issued.all_instances !== false}
           ids={addressIds(issued, instances.map((i) => i.id))}
           instances={instances}
         /></>}
+        </>}
       </Modal>
       <Modal
         open={!!del}

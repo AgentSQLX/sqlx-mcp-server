@@ -683,17 +683,20 @@ test("real PostgreSQL structure works without table SELECT permission", async ({
   await expect(page.getByTestId("metadata-error")).toHaveCount(0);
 });
 
-test("token rows keep their words and get icon buttons", async ({ page }) => {
+test("token rows show named permission and scope icons", async ({ page }) => {
   await open(page);
   await page.getByTestId("nav-tokens").click();
   await expectIconButton(page, page.getByTestId("token-add"), "Create token");
   const reader = page.getByTestId("token-row-reader"),
     writer = page.getByTestId("token-row-writer");
-  await expect(reader).toContainText("Read only");
-  await expect(writer).toContainText("Read / Write");
-  await expect(reader.getByTestId("token-scope")).toHaveText("All instances");
-  await expect(writer.getByTestId("token-scope")).toHaveText("Selected instances");
-  await expectIconButton(page, reader.getByTestId("token-copy"), "Copy configuration");
+  await expect(reader.getByRole("img", { name: "Read", exact: true })).toBeVisible();
+  await expect(reader.getByRole("img", { name: "Write", exact: true })).toHaveCount(0);
+  await expect(writer.getByRole("img", { name: "Read", exact: true })).toBeVisible();
+  await expect(writer.getByRole("img", { name: "Write", exact: true })).toBeVisible();
+  await expect(reader.getByTestId("token-scope")).toHaveText("");
+  await expect(reader.getByTestId("token-scope").getByRole("img")).toHaveAccessibleName("All instances");
+  await expect(writer.getByTestId("token-scope").getByRole("img")).toHaveAccessibleName("Selected instances");
+  await expectIconButton(page, reader.getByTestId("token-copy"), "Connect MCP");
   await expectIconButton(page, reader.getByTestId("token-edit"), "Edit permissions");
   await expectIconButton(page, reader.getByTestId("token-revoke"), "Revoke");
 });
@@ -719,11 +722,11 @@ test("opaque tokens can be copied and edited while JWT permissions stay disabled
   await expect(page.getByTestId("token-name")).toHaveValue("reader");
   await page.getByTestId("token-allow-execute").click();
   await page.getByTestId("token-save").click();
-  await expect(row).toContainText("Read / Write");
+  await expect(row.getByRole("img", { name: "Write", exact: true })).toBeVisible();
   expect(patch).toEqual({ name: "reader", allow_execute: true, instances: null });
   const immutable = page.getByTestId("token-row-jwt");
   await expect(immutable.getByTestId("token-edit")).toBeDisabled();
-  await expect(immutable.getByTestId("token-copy")).toBeDisabled();
+  await expect(immutable.getByTestId("token-copy")).toBeEnabled();
 });
 
 test("dialogs use named icon actions and concise confirmation", async ({

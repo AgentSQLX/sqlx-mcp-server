@@ -170,10 +170,10 @@ test("a token limited to chosen instances gets their addresses alone", async ({
 
   await page.goto(process.env.BASE_URL);
   await t("nav-tokens").click();
-  const scope = (name) => t("token-row-" + name).getByTestId("token-scope");
-  await expect(scope("reports")).toHaveText("Selected instances");
-  await expect(scope("wide")).toHaveText("All instances");
-  await expect(scope("orphan")).toHaveText("No instances");
+  const scope = (name) => t("token-row-" + name).getByTestId("token-scope").getByRole("img");
+  await expect(scope("reports")).toHaveAccessibleName("Selected instances");
+  await expect(scope("wide")).toHaveAccessibleName("All instances");
+  await expect(scope("orphan")).toHaveAccessibleName("No instances");
 
   await t("token-add").click();
   await t("token-name").fill("agent");
@@ -297,7 +297,7 @@ test("real backend keeps a token to the instances chosen for it", async ({
     await t("token-name").click();
     await t("token-save").click();
     const secret = (await t("token-secret").innerText()).trim();
-    await expect(t("token-row-" + name).getByTestId("token-scope")).toHaveText(
+    await expect(t("token-row-" + name).getByTestId("token-scope").getByRole("img")).toHaveAccessibleName(
       "Selected instances",
     );
 

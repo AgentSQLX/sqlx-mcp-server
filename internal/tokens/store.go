@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -415,14 +416,17 @@ func (s *store) forgetInstance(ctx context.Context, instance string) error {
 	return nil
 }
 
-// newTokenSecret returns a URL-safe high-entropy bearer token. The prefix makes
-// leaked credentials easy to recognize without weakening entropy.
+// newTokenSecret samples uniformly from all 32-character base-36 strings
+// (about 165 bits of entropy). Leading zeroes preserve the fixed length.
 func newTokenSecret() (string, error) {
-	buf := make([]byte, 32)
-	if _, err := rand.Read(buf); err != nil {
+	const length = 32
+	limit := new(big.Int).Exp(big.NewInt(36), big.NewInt(length), nil)
+	value, err := rand.Int(rand.Reader, limit)
+	if err != nil {
 		return "", fmt.Errorf("tokens: generate secret: %w", err)
 	}
-	return "sqlmcp_" + hex.EncodeToString(buf), nil
+	suffix := value.Text(36)
+	return "sp-" + strings.Repeat("0", length-len(suffix)) + suffix, nil
 }
 
 func newTokenID() (string, error) {

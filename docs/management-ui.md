@@ -86,24 +86,26 @@ data directory securely; DSNs are protected by filesystem permissions, not encry
 The API returns no saved password, but it can send one elsewhere; see
 [Editing a saved connection](#editing-a-saved-connection).
 
+New MCP tokens have the format `sp-` plus 32 uniformly random `[0-9a-z]`
+characters (35 characters total, about 165 bits of entropy). Existing
+`sqlmcp_` tokens remain valid; admin session and internal ID formats are unchanged.
 New tokens support repeat copying through `GET /api/tokens/{id}/secret` behind
 admin authentication. Authentication uses digests, while recoverable secrets are
 AES-GCM encrypted in `tokens.sqlite` with an owner-only `tokens.key`; back up both.
 Older hash-only tokens return 409 when copied and need replacement for this action.
 Token lists return no secret. Opaque token permissions can be changed with
 `PATCH /api/tokens/{id}`: omitted fields remain unchanged, `instances: null`
-means all instances and `instances: []` means none. Next to a token,
-the UI lists the addresses that carry it in the path, built from the address the
-browser uses: `/t/TOKEN/mcp` for the gateway and `/t/TOKEN/db/ID/mcp` for each
-instance the token reaches, each with a copy button. A switch turns them into
-`/sse` addresses for clients that only speak SSE, and a client config in the
-`mcpServers` format names one server per instance (`sql-ID`), or the gateway
-(`sql`) when there is no instance.
+means all instances and `instances: []` means none. **Connect MCP** reopens a
+dialog for a selected gateway or instance endpoint, with URL, Claude Desktop
+JSON, and Codex TOML formats and HTTP/SSE transport selection. Addresses use
+the browser's origin: `/t/TOKEN/mcp` for the gateway and
+`/t/TOKEN/db/ID/mcp` for an instance. Older hash-only tokens can open this dialog
+too: paste the saved original value to generate configuration in the browser.
 
 A new token reaches every instance, including ones added later, unless
-**Only the instances chosen here** limits it to the instances picked in the
+**Selected instances** limits it to the instances picked in the
 list; the API takes them as `instances` in `POST /api/tokens`. The token list
-tags what each token reaches. A limited token's `list_instances` shows its
+uses icons with hover/focus labels for permissions and scope. A limited token's `list_instances` shows its
 instances alone, its calls on other instances fail as for a missing instance,
 and the fixed routes of other instances answer 404. Deleting an instance
 removes it from every token, and an instance added later in the UI or the API

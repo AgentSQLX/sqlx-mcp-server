@@ -446,20 +446,24 @@ instead. A browser that still holds the old token is asked to sign in again.
 
 ### MCP tokens
 
-Create tokens in the UI at `/tokens`. New tokens can be copied again through
+Create tokens in the UI at `/tokens`. New tokens use `sp-` followed by 32 uniformly
+random lowercase letters and digits (`[0-9a-z]`): 35 characters in total, with
+about 165 bits of entropy. Existing `sqlmcp_` tokens remain valid unchanged;
+admin session tokens and internal IDs keep their existing formats.
+New tokens can be copied again through
 the authenticated administration API. Authentication uses a digest; a separate
 AES-GCM encrypted copy is stored in `tokens.sqlite` with its owner-only key in
 `tokens.key`. Back up and restore both files together. Older hash-only tokens
 remain valid but cannot be recovered; create replacements to enable copying.
-The UI lists ready-to-paste addresses that
-carry it, for the gateway and for each instance the token reaches, and a client
-config with one server per instance, or the gateway when there is no instance.
+Use **Connect MCP** to reopen the configuration dialog and copy the token, a
+gateway or instance URL, Claude Desktop JSON, or Codex TOML. For old hash-only
+tokens, paste the original value you saved to generate configuration locally.
 `allow_execute=false` blocks the `execute` tool; database
 account permissions remain the SQL privilege boundary. Credentials and permissions
 are checked on every tool call, including existing SSE sessions after revocation.
 
 A token reaches every instance, including instances added later, unless you
-limit it. In the UI, choose **Only the instances chosen here** when you create
+limit it. In the UI, choose **Selected instances** when you create
 it; through the API, list the instances in `instances`:
 
 ```bash

@@ -27,6 +27,11 @@ var ErrClosed       error // Manager 已关闭
 
 ### 认证与授权模型
 
+> 以下为该任务最初实现的历史记录。2026-12-13 起，新建 MCP token 改为
+> `sp-` 加 32 位均匀随机 `[0-9a-z]` 字符（总长 35，约 165 位熵）；旧
+> `sqlmcp_` token 保持有效。当前可恢复秘密使用独立加密存储，详见
+> [管理界面文档](../management-ui.md)。内部 ID 和管理员会话格式未改变。
+
 - 凭据只以 `SHA-256(token)` 十六进制摘要存储，明文仅出现在 `POST /api/tokens` 的 201 响应里。
   比较使用 `crypto/subtle.ConstantTimeCompare`；随机源为 `crypto/rand`
   （secret 形如 `sqlmcp_<64 hex>`，id 为 24 hex 字符）。

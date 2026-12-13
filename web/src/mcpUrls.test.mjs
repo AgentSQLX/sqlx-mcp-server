@@ -4,7 +4,7 @@ import { clientConfig, mcpAddresses } from "./mcpUrls.mjs";
 
 const origin = "http://127.0.0.1:8088";
 
-test("addresses carry the token in the path", () => {
+test("addresses preserve legacy sqlmcp tokens in the path", () => {
   assert.deepEqual(mcpAddresses(origin, "sqlmcp_abc", ["app", "reporting"]), {
     transport: "mcp",
     gateway: "http://127.0.0.1:8088/t/sqlmcp_abc/mcp",
@@ -16,6 +16,17 @@ test("addresses carry the token in the path", () => {
       },
     ],
   });
+});
+
+test("short base36 tokens work in gateway and instance URLs for both transports", () => {
+  const token = "sp-" + "0az9".repeat(8);
+  for (const transport of ["mcp", "sse"]) {
+    const addresses = mcpAddresses(origin, token, ["app"], transport);
+    assert.equal(addresses.gateway, `${origin}/t/${token}/${transport}`);
+    assert.equal(addresses.instances[0].url, `${origin}/t/${token}/db/app/${transport}`);
+    const config = JSON.parse(clientConfig(addresses));
+    assert.equal(config.mcpServers["sql-app"].url, addresses.instances[0].url);
+  }
 });
 
 test("sse addresses serve legacy clients", () => {

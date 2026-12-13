@@ -523,13 +523,12 @@ test("connection state is an icon that says what it means", async ({ page }) => 
   const mark = (id) => row(id).getByTestId("instance-status");
   await expect(mark("app")).toHaveAccessibleName("Not tested");
   await expect(mark("ext")).toHaveAccessibleName("Available");
-  // A failure is read on the page, not found by hovering.
-  await expect(mark("down")).toContainText("Unavailable");
+  await expect(mark("down")).toHaveAccessibleName("Unavailable");
   await row("app").getByTestId("instance-test").click();
   await expect(mark("app")).toHaveAttribute("data-status", "success");
   await expect(mark("app")).toHaveAccessibleName("Connected");
   await row("down").getByTestId("instance-test").click();
-  await expect(mark("down")).toContainText(refused);
+  await expect(mark("down")).toHaveAccessibleName(refused);
 });
 
 test("list connection tests show progress, duration, retries and HTTP failures", async ({ page }) => {
@@ -548,18 +547,23 @@ test("list connection tests show progress, duration, retries and HTTP failures",
   const row = page.getByTestId("instance-row-app");
   const button = row.getByTestId("instance-test");
   const result = row.getByTestId("instance-status");
+  const initial = await button.boundingBox();
   for (let n = 1; n <= 2; n++) {
     await button.click();
-    await expect(result).toContainText("Testing…");
+    await expect(result).toHaveAccessibleName("Testing…");
     await expect(button).toBeDisabled();
     await expect(page.getByTestId("instance-row-down").getByTestId("instance-test")).toBeEnabled();
     await expect.poll(() => calls).toBe(n);
     release();
-    await expect(result).toContainText("Connected · 12 ms");
+    await expect(result).toHaveAccessibleName("Connected · 12 ms");
+    await expect(result).toHaveText("");
+    const current = await button.boundingBox();
+    expect(current.x).toBe(initial.x);
+    expect(current.y).toBe(initial.y);
     await expect(button).toBeEnabled();
   }
   await button.click();
-  await expect(result).toContainText("Test service unavailable");
+  await expect(result).toHaveAccessibleName("Test service unavailable");
   await expect(button).toBeEnabled();
 });
 
@@ -668,7 +672,7 @@ test("real PostgreSQL structure works without table SELECT permission", async ({
   const row = page.getByTestId("instance-row-meta");
   await expect(row).toBeVisible();
   await row.getByTestId("instance-test").click();
-  await expect(row.getByTestId("instance-status")).toHaveText("Connected");
+  await expect(row.getByTestId("instance-status")).toHaveAccessibleName("Connected");
   await row.getByTestId("instance-browse").click();
   await page.getByTestId("table-row-items").filter({ hasText: "sales.items" }).click();
   await expect(page.getByTestId("table-columns")).toContainText("sales_id");

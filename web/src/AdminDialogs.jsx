@@ -233,14 +233,6 @@ export function SignInDialog({ prompt, flow, onSignedIn, onCancel }) {
       footer={null}
       destroyOnHidden
     >
-      {prompt?.reason === "invalid" && !setup && (
-        <Alert
-          type="warning"
-          showIcon
-          data-testid="admin-token-rejected"
-          message="Your session has ended. Sign in again."
-        />
-      )}
       {view === null && (
         <p className="admin-hint" data-testid="admin-checking">
           Checking how to sign in…
@@ -267,10 +259,6 @@ export function SignInDialog({ prompt, flow, onSignedIn, onCancel }) {
       )}
       {setup && (
         <form onSubmit={submit}>
-          <p>
-            This server has no admin password yet. The first one chosen here
-            protects the management UI.
-          </p>
           <PasswordField
             label="New password"
             testId="admin-password-new"
@@ -294,10 +282,6 @@ export function SignInDialog({ prompt, flow, onSignedIn, onCancel }) {
             left={left}
             testId="admin-password-notice"
           />
-          <p className="admin-hint">
-            Only a hash of it is kept on the server. This browser keeps a
-            session, not the password, until you sign out.
-          </p>
           <IconButton
             type="primary"
             htmlType="submit"
@@ -311,11 +295,6 @@ export function SignInDialog({ prompt, flow, onSignedIn, onCancel }) {
       )}
       {phase === "login" && (
         <form onSubmit={submit}>
-          {tokenOnly && (
-            <p>
-              This server has no admin password. Sign in with its ADMIN_TOKEN.
-            </p>
-          )}
           <PasswordField
             label={tokenOnly ? "Admin token" : "Password"}
             testId="admin-token-input"
@@ -330,10 +309,6 @@ export function SignInDialog({ prompt, flow, onSignedIn, onCancel }) {
             tokenOnly={tokenOnly}
             testId="admin-password-notice"
           />
-          <p className="admin-hint">
-            This browser keeps a session, not the {tokenOnly ? "token" : "password"},
-            until you sign out.
-          </p>
           <IconButton
             type="primary"
             htmlType="submit"

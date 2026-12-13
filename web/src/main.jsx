@@ -70,10 +70,7 @@ try {
 }
 const tokenStore = storageTokenStore(browserStorage);
 const browserFetch = (url, init) => window.fetch(url, init);
-// InstanceStatus shows whether an instance could be reached as an icon, whose
-// name opens on hover. A failure also says why beside its icon: the reason
-// has to be readable at once, not found by hovering. data-status is "success"
-// only for a test just run from this page that passed.
+// Keep status in a fixed slot; details are available on hover and focus.
 function InstanceStatus({ instance, tested }) {
   const { kind, label } = statusView(instance, tested);
   const marks = {
@@ -81,15 +78,9 @@ function InstanceStatus({ instance, tested }) {
     "data-status": tested?.pending ? "pending" : tested?.ok ? "success" : "unknown",
     "aria-label": label,
   };
-  if (tested || kind === "error")
-    return (
-      <span className="instance-failure" role="status" aria-live="polite" {...marks}>
-        <StatusIcon kind={kind} /> {label}
-      </span>
-    );
   return (
     <Tooltip title={label}>
-      <span role="img" aria-label={label} {...marks}>
+      <span className="instance-status" role="status" aria-live="polite" tabIndex={0} {...marks}>
         <StatusIcon kind={kind} />
       </span>
     </Tooltip>
@@ -327,7 +318,6 @@ function App() {
           <Typography.Title level={2}>
             {withIcon(<BrandIcon />, "SQLX")}
           </Typography.Title>
-          <p>Connections and schema</p>
         </div>
         <Space>
           <IconButton
@@ -396,6 +386,7 @@ function App() {
       )}
       {view === "instances" ? (
         <>
+          <div className="collection-heading">
           <h2>{withIcon(<InstanceIcon />, "Instances")}</h2>
           <IconButton
             type="primary"
@@ -407,18 +398,23 @@ function App() {
               F(newInstance());
             }}
           />
-          <section>
+          </div>
+          <section className="instance-grid">
             {instances.map((i) => (
               <Card
                 key={i.id}
                 data-testid={"instance-row-" + i.id}
                 title={i.name || i.id}
               >
-                <p>
-                  {i.id} · {i.memo}
-                </p>
+                <div className="instance-details">
+                  <Tag>{i.dialect || i.driver || "—"}</Tag>
+                  {i.host && <div title="Host and port">{i.host.includes(":") ? `[${i.host}]` : i.host}{i.port ? `:${i.port}` : ""}</div>}
+                  {i.database && <div title="Database">{i.database}</div>}
+                  {i.user && <div title="User">{i.user}</div>}
+                  {i.name && i.name !== i.id && <div className="instance-secondary" title="ID">{i.id}</div>}
+                  {i.memo && <div className="instance-secondary">{i.memo}</div>}
+                </div>
                 <Space wrap>
-                  <InstanceStatus instance={i} tested={status[i.id]} />
                   <span
                     data-testid="instance-default-state"
                     data-default={String(def === i.id)}
@@ -469,6 +465,7 @@ function App() {
                       X({ path: "/instances/" + i.id, instance: true });
                     }}
                   />
+                  <InstanceStatus instance={i} tested={status[i.id]} />
                 </Space>
               </Card>
             ))}
@@ -516,7 +513,6 @@ function App() {
       ) : (
         <>
           <h2>{withIcon(<TokenIcon />, "Access tokens")}</h2>
-          <p>Database account permissions govern access.</p>
           <IconButton
             data-testid="token-add"
             type="primary"

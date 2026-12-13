@@ -3,9 +3,39 @@ body {
   color: #17233b;
 }
 main {
-  max-width: 1120px;
   margin: auto;
   padding: 32px;
+}
+.collection-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.collection-heading h2 { margin: 0; }
+.instance-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.instance-grid > .ant-card { min-width: 0; }
+.instance-grid .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  height: calc(100% - 56px);
+}
+.instance-details {
+  flex: 1;
+  margin-bottom: 20px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.instance-secondary { color: #595959; font-size: 13px; }
+.instance-status {
+  display: inline-flex;
+  width: 24px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
 }
 header {
   display: flex;
@@ -135,10 +165,6 @@ h2 > .anticon:first-child {
 }
 .icon-button-disabled > .ant-btn {
   pointer-events: none;
-}
-.instance-failure {
-  max-width: 100%;
-  overflow-wrap: anywhere;
 }
 .admin-field label {
   margin-bottom: 4px;

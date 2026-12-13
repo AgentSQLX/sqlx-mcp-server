@@ -45,7 +45,7 @@ type defaultRequest struct {
 }
 
 // instanceView is the HTTP representation of an instance. It deliberately has
-// no DSN, host, user or password field, and its shape is also used for the
+// no DSN, password or connection parameters, and its shape is also used for the
 // create and patch responses. GET /api/instances/{id}/connection is the one
 // route that shows a stored DSN, and only without its secrets.
 type instanceView struct {
@@ -54,6 +54,10 @@ type instanceView struct {
 	Memo         string `json:"memo"`
 	Driver       string `json:"driver"`
 	Dialect      string `json:"dialect"`
+	Host         string `json:"host,omitempty"`
+	Port         string `json:"port,omitempty"`
+	Database     string `json:"database,omitempty"`
+	User         string `json:"user,omitempty"`
 	Source       string `json:"source"`
 	Status       string `json:"status"`
 	LastError    string `json:"last_error,omitempty"`
@@ -372,7 +376,8 @@ func (m *Manager) serveSetDefault(w http.ResponseWriter, r *http.Request) {
 // newInstanceView converts a stored record to its secret-free HTTP form.
 func newInstanceView(rec record) instanceView {
 	driver, dialect := "unknown", "SQL"
-	if cfg, err := dsn.Parse(rec.DSN); err == nil {
+	cfg, parseErr := dsn.Parse(rec.DSN)
+	if parseErr == nil {
 		driver, dialect = string(cfg.Driver), cfg.Driver.DisplayName()
 	}
 	view := instanceView{
@@ -388,6 +393,29 @@ func newInstanceView(rec record) instanceView {
 		MaxIdleConns: rec.MaxIdleConns,
 		CreatedAt:    formatUnix(rec.CreatedAt),
 		UpdatedAt:    formatUnix(rec.UpdatedAt),
+	}
+	if parseErr == nil {
+		view.Host, view.Port, view.Database = cfg.Host, cfg.Port, cfg.Database
+		if cfg.Driver != dsn.DriverSQLite {
+			if u, err := url.Parse(rec.DSN); err == nil {
+				view.User = u.User.Username()
+				if cfg.Driver == dsn.DriverMSSQL {
+					for key, values := range u.Query() {
+						if strings.EqualFold(key, "database") && len(values) > 0 {
+							view.Database = values[0]
+						}
+					}
+				}
+			}
+			if view.Port == "" {
+				view.Port = map[dsn.Driver]string{
+					dsn.DriverMySQL: "3306", dsn.DriverMariaDB: "3306", dsn.DriverPercona: "3306",
+					dsn.DriverOceanBase: "3306", dsn.DriverTiDB: "4000", dsn.DriverDoris: "9030", dsn.DriverStarRocks: "9030",
+					dsn.DriverPostgres: "5432", dsn.DriverCockroach: "26257", dsn.DriverGreenplum: "5432",
+					dsn.DriverOpenGauss: "5432", dsn.DriverMogDB: "5432", dsn.DriverMSSQL: "1433", dsn.DriverClickHouse: "9000",
+				}[cfg.Driver]
+			}
+		}
 	}
 	if rec.StatusError != "" {
 		// Records written by older versions may use narrower redaction rules.

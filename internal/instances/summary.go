@@ -2,6 +2,8 @@ package instances
 
 import (
 	"net/url"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
@@ -29,11 +31,59 @@ func summarizeDSN(cfg *dsn.Config, raw string) connectionSummary {
 		return s
 	}
 	s.User = u.User.Username()
+	if cfg.SQLDriver == string(dsn.DriverPostgres) {
+		return postgresSummary(s, cfg.Driver, u.Query())
+	}
 	if cfg.Driver == dsn.DriverMSSQL {
 		s.Database = sqlServerDatabase(u)
 	}
 	if s.Port == "" {
 		s.Port = defaultPort(cfg.Driver, u)
+	}
+	return s
+}
+
+// lib/pq accepts target fields in the query as well as the URL. It sorts
+// options before parsing them, so a conflicting query value isn't necessarily
+// the winner. Omit ambiguous fields rather than duplicating the driver's sort.
+// Don't call pq.NewConfig here: it also reads local user and service settings.
+func postgresSummary(s connectionSummary, driver dsn.Driver, query url.Values) connectionSummary {
+	opts := make(url.Values)
+	for key, values := range query {
+		key = strings.TrimSpace(key)
+		if key == "database" {
+			key = "dbname"
+		}
+		switch key {
+		case "host", "hostaddr", "port", "dbname", "user", "service":
+			opts[key] = append(opts[key], values...)
+		}
+	}
+	field := func(key, current string) string {
+		v := opts.Get(key)
+		if len(opts[key]) > 1 || (v != "" && current != "" && current != v) {
+			return ""
+		}
+		if v == "" {
+			return current
+		}
+		return v
+	}
+	s.Database = field("dbname", s.Database)
+	s.User = field("user", s.User)
+	s.Host = field("host", s.Host)
+	if s.Host == "" || opts.Has("hostaddr") || os.Getenv("PGHOSTADDR") != "" {
+		s.Host, s.Port = "", ""
+		return s
+	}
+	s.Port = field("port", s.Port)
+	if s.Port != "" {
+		if _, err := strconv.ParseUint(s.Port, 10, 16); err != nil {
+			s.Port = ""
+		}
+	} else if !opts.Has("port") && driver != dsn.DriverCockroach &&
+		!opts.Has("service") && os.Getenv("PGSERVICE") == "" && os.Getenv("PGPORT") == "" {
+		s.Port = "5432"
 	}
 	return s
 }
@@ -65,8 +115,6 @@ func defaultPort(driver dsn.Driver, u *url.URL) string {
 		return "4000"
 	case dsn.DriverDoris, dsn.DriverStarRocks:
 		return "9030"
-	case dsn.DriverPostgres, dsn.DriverGreenplum, dsn.DriverOpenGauss, dsn.DriverMogDB:
-		return "5432"
 	case dsn.DriverMSSQL:
 		// With an instance name in the path, the port is looked up by the SQL
 		// Server Browser and is not 1433.
@@ -74,8 +122,6 @@ func defaultPort(driver dsn.Driver, u *url.URL) string {
 			return "1433"
 		}
 	}
-	// CockroachDB is reached through the Postgres driver, which knows nothing
-	// of 26257, and the ClickHouse driver adds no port to a host without one:
-	// whatever default a person expects there, the connection does not use it.
+	// ClickHouse does not add a port to a host supplied without one.
 	return ""
 }

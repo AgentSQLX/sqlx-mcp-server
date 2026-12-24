@@ -35,7 +35,7 @@ Whose focus it is, the browser decides (`:focus-visible`): Tab shows the tooltip
 
 The **Instances** heading and add button share a row. Cards fill the available width and show the name (ID only if unnamed), database type, address, database or SQLite path, user and nonempty notes. IPv6 addresses use brackets. Cards use the list response, not a separate `/connection` request per instance. The summary excludes passwords, raw DSNs and detailed connection parameters.
 
-Cards show explicit ports and omit uncertain defaults, including for CockroachDB, ClickHouse and named SQL Server instances. SQL Server's database comes from a single `database` query parameter (case-insensitive), not the instance path. Duplicate database parameters leave the field blank.
+Cards show explicit ports and omit uncertain defaults, including for CockroachDB, ClickHouse and named SQL Server instances. For PostgreSQL-family URLs, unambiguous `host`, `port`, `user` and `dbname` (or `database`) options can supply missing fields. A conflicting field is omitted rather than guessing which value wins. Cards do not copy server environment variables or service file contents. SQL Server's database comes from a single `database` query parameter (case-insensitive), not the instance path. Duplicate database parameters leave the field blank.
 
 Connection state occupies a fixed slot after the five action buttons. Touch screens use a 4px gap between 44px buttons so the icon stays on the row at the grid's 320px target card width. Only the instance being tested has its test button disabled. The result never moves the controls. Hover or Tab to the icon for the status, duration or error; Escape dismisses the tooltip without moving focus. The icon also names the live status region.
 

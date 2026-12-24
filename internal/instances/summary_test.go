@@ -20,6 +20,16 @@ var summaryCases = []struct {
 }{
 	{"postgres IPv6 default port", "postgres://alice:password-secret@[::1]/sales?sslpassword=query-secret", "::1", "5432", "sales", "alice"},
 	{"postgresql scheme", "postgresql://alice:password-secret@db/sales", "db", "5432", "sales", "alice"},
+	{"postgres query fields", "postgres://db?port=6432&dbname=sales&user=alice&password=password-secret&sslpassword=query-secret", "db", "6432", "sales", "alice"},
+	{"postgres decoded keys", "greenplum://db?%20port%09=6543&database=sales&user=a%2Bb", "db", "6543", "sales", "a+b"},
+	{"postgres matching fields", "postgres://alice@db:6432/sales?host=db&port=6432&dbname=sales&user=alice", "db", "6432", "sales", "alice"},
+	{"postgres conflicting fields", "postgres://alice:password-secret@old.example:5432/old?host=new.example&port=6432&dbname=new&user=bob", "", "", "", ""},
+	{"postgres conflicting port", "postgres://alice@db:5432/sales?port=6432", "db", "", "sales", "alice"},
+	{"postgres ambiguous ports", "postgres://alice@db/sales?port=6432&port=6543", "db", "", "sales", "alice"},
+	{"postgres invalid port", "postgres://alice@db/sales?port=query-secret", "db", "", "sales", "alice"},
+	{"postgres separate network target", "postgres://alice@db/sales?hostaddr=192.0.2.7", "", "", "sales", "alice"},
+	{"postgres service port unknown", "postgres://alice@db/sales?service=reports", "db", "", "sales", "alice"},
+	{"cockroach query port", "cockroach://alice@crdb/defaultdb?port=26257", "crdb", "26257", "defaultdb", "alice"},
 	{"mysql explicit port", "mysql://alice:password-secret@db:3307/sales?token=query-secret", "db", "3307", "sales", "alice"},
 	{"mysql IPv6 explicit port", "mysql://alice:password-secret@[2001:db8::1]:3307/sales", "2001:db8::1", "3307", "sales", "alice"},
 	{"mysql default port", "mysql://alice:password-secret@db/sales", "db", "3306", "sales", "alice"},
@@ -53,7 +63,29 @@ var summaryCases = []struct {
 	{"malformed port is not shown at all", "postgres://alice:password-secret@db:invalid/sales", "", "", "", ""},
 }
 
+func clearSummaryEnv(t *testing.T) {
+	t.Helper()
+	for _, key := range []string{"PGPORT", "PGSERVICE", "PGHOSTADDR"} {
+		t.Setenv(key, "")
+	}
+}
+
+func TestSummaryDoesNotPublishPostgresEnvironment(t *testing.T) {
+	clearSummaryEnv(t)
+	t.Setenv("PGPORT", "6432")
+	t.Setenv("PGUSER", "local-user")
+	t.Setenv("PGDATABASE", "local-db")
+	v := newInstanceView(record{DSN: "postgres://db"})
+	if v.Host != "db" || v.Port != "" || v.User != "" || v.Database != "" {
+		t.Error("do not assume port 5432 or copy defaults from the server environment")
+	}
+	if got := newInstanceView(record{DSN: "postgres://db:5444"}).Port; got != "5444" {
+		t.Errorf("explicit port = %q; want 5444", got)
+	}
+}
+
 func TestInstanceSummaryOmitsConnectionSecrets(t *testing.T) {
+	clearSummaryEnv(t)
 	for _, tt := range summaryCases {
 		t.Run(tt.name, func(t *testing.T) {
 			// For MySQL and its relatives the port on a card is the one in the
@@ -112,15 +144,23 @@ func decodeView(t *testing.T, label, body, id string) instanceView {
 // Whatever route a card is drawn from, and whoever configured the instance, it
 // says the same thing, and it says nothing a password or a parameter is in.
 func TestInstanceSummaryIsTheSameOnEveryRoute(t *testing.T) {
+	clearSummaryEnv(t)
 	m, _ := openTestManager(t)
 	var external []config.DatabaseConfig
-	type pair struct{ managed, external string }
+	type pair struct {
+		managed, external string
+		want              summaryOf
+	}
 	ids := map[string]pair{}
 	for n, tt := range summaryCases {
-		if tt.host == "" && !strings.HasPrefix(tt.dsn, "sqlite") {
-			continue // refused on create: nothing to compare
+		cfg, err := dsn.Parse(tt.dsn)
+		if err != nil {
+			continue // malformed URLs are rejected on create
 		}
-		p := pair{managed: fmt.Sprintf("managed-%d", n), external: fmt.Sprintf("external-%d", n)}
+		p := pair{
+			managed: fmt.Sprintf("managed-%d", n), external: fmt.Sprintf("external-%d", n),
+			want: summaryOf{string(cfg.Driver), cfg.Driver.DisplayName(), tt.host, tt.port, tt.database, tt.user},
+		}
 		ids[tt.name] = p
 		payload, err := json.Marshal(createRequest{ID: p.managed, Name: tt.name, DSN: tt.dsn})
 		if err != nil {
@@ -129,6 +169,12 @@ func TestInstanceSummaryIsTheSameOnEveryRoute(t *testing.T) {
 		code, body := call(t, m, http.MethodPost, "/api/instances", string(payload))
 		if code != http.StatusCreated {
 			t.Fatalf("%s: create = %d %s", tt.name, code, body)
+		}
+		if got := summarize(decodeView(t, tt.name+" create", body, p.managed)); got != p.want {
+			t.Errorf("%s: create says %+v, want %+v", tt.name, got, p.want)
+		}
+		for _, secret := range []string{"password-secret", "query-secret"} {
+			checkNoSecret(t, tt.name+" create", body, secret)
 		}
 		external = append(external, config.DatabaseConfig{ID: p.external, Name: tt.name, DSN: tt.dsn})
 	}
@@ -147,9 +193,8 @@ func TestInstanceSummaryIsTheSameOnEveryRoute(t *testing.T) {
 		if !ok {
 			continue
 		}
-		want := summaryOf{Host: tt.host, Port: tt.port, Database: tt.database, User: tt.user}
+		want := p.want
 		fromList := summarize(decodeView(t, tt.name+" list", list, p.managed))
-		want.Driver, want.Dialect = fromList.Driver, fromList.Dialect
 		if fromList != want {
 			t.Errorf("%s: list says %+v, want %+v", tt.name, fromList, want)
 		}

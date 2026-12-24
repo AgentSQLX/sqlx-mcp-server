@@ -211,9 +211,11 @@ greenplum://user:pass@host:5432/dbname
 opengauss://user:pass@host:5432/dbname
 mogdb://user:pass@host:5432/dbname
 sqlite:///path/to/db.sqlite
-sqlserver://user:pass@host:1433/dbname
+sqlserver://user:pass@host:1433?database=dbname
 clickhouse://user:pass@host:9000/dbname
 ```
+
+For SQL Server the database is the `database` parameter; a path such as `/SQLEXPRESS` names the server instance. Always write the port for CockroachDB and ClickHouse: their drivers do not fill in 26257 or 9000.
 
 MySQL-compatible databases reuse the MySQL Go driver internally while keeping their own dialect names in tool descriptions and results. PostgreSQL-compatible databases reuse the PostgreSQL driver in the same way. ClickHouse uses the official ClickHouse Go driver.
 

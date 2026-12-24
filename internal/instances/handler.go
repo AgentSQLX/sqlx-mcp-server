@@ -395,27 +395,8 @@ func newInstanceView(rec record) instanceView {
 		UpdatedAt:    formatUnix(rec.UpdatedAt),
 	}
 	if parseErr == nil {
-		view.Host, view.Port, view.Database = cfg.Host, cfg.Port, cfg.Database
-		if cfg.Driver != dsn.DriverSQLite {
-			if u, err := url.Parse(rec.DSN); err == nil {
-				view.User = u.User.Username()
-				if cfg.Driver == dsn.DriverMSSQL {
-					for key, values := range u.Query() {
-						if strings.EqualFold(key, "database") && len(values) > 0 {
-							view.Database = values[0]
-						}
-					}
-				}
-			}
-			if view.Port == "" {
-				view.Port = map[dsn.Driver]string{
-					dsn.DriverMySQL: "3306", dsn.DriverMariaDB: "3306", dsn.DriverPercona: "3306",
-					dsn.DriverOceanBase: "3306", dsn.DriverTiDB: "4000", dsn.DriverDoris: "9030", dsn.DriverStarRocks: "9030",
-					dsn.DriverPostgres: "5432", dsn.DriverCockroach: "26257", dsn.DriverGreenplum: "5432",
-					dsn.DriverOpenGauss: "5432", dsn.DriverMogDB: "5432", dsn.DriverMSSQL: "1433", dsn.DriverClickHouse: "9000",
-				}[cfg.Driver]
-			}
-		}
+		s := summarizeDSN(cfg, rec.DSN)
+		view.Host, view.Port, view.Database, view.User = s.Host, s.Port, s.Database, s.User
 	}
 	if rec.StatusError != "" {
 		// Records written by older versions may use narrower redaction rules.

@@ -3,18 +3,21 @@ import { Alert, Button, Card, Space, Tag, Tooltip, Typography } from "antd";
 import IconButton from "./IconButton.jsx";
 import { AddIcon, BrowseIcon, DefaultIcon, DeleteIcon, EditIcon, InstanceIcon, IsDefaultIcon, NextIcon, ObjectIcon, StatusIcon, TestIcon, withIcon } from "./icons.jsx";
 import { statusView } from "./presentation.mjs";
+import { useTooltip } from "./useTooltip.js";
 
-// Keep status in a fixed slot; details are available on hover and focus.
+// Keep status in a fixed slot; details are available on hover and focus, and
+// Escape puts them away.
 function InstanceStatus({ instance, tested }) {
   const { kind, label } = statusView(instance, tested);
+  const { tooltip, target } = useTooltip();
   const marks = {
     "data-testid": "instance-status",
     "data-status": tested?.pending ? "pending" : tested?.ok ? "success" : "unknown",
     "aria-label": label,
   };
   return (
-    <Tooltip title={label}>
-      <span className="instance-status" role="status" aria-live="polite" tabIndex={0} {...marks}>
+    <Tooltip title={label} {...tooltip}>
+      <span className="instance-status" role="status" aria-live="polite" tabIndex={0} {...marks} {...target}>
         <StatusIcon kind={kind} />
       </span>
     </Tooltip>

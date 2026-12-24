@@ -362,10 +362,10 @@ test("Escape still closes a dialog while the tooltip of a button in it shows", a
   await page.getByTestId("instance-row-app").getByTestId("instance-delete").click();
   const dialog = await dialogOpen(page);
   await page.getByTestId("confirm-delete").hover();
-  await expectShown(page, "Confirm");
+  await expectShown(page, "Delete instance");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await expect(tooltip(page, "Confirm")).toBeHidden();
+  await expect(tooltip(page, "Delete instance")).toBeHidden();
 });
 
 // Whatever takes Escape for itself, as an open list or a dialog does, keeps the
@@ -465,7 +465,7 @@ test("deleting from the keyboard leaves no tooltip behind", async ({ page }) => 
   await dialogOpen(page);
   const confirm = page.getByTestId("confirm-delete");
   await tabTo(page, confirm);
-  await expectShown(page, "Confirm");
+  await expectShown(page, "Delete instance");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(row).toBeHidden();
@@ -743,7 +743,7 @@ test("dialogs use named icon actions and concise confirmation", async ({
   await dialogOpen(page);
   await expect(dialog).toContainText("Delete App?");
   await expect(dialog).not.toContainText("This removes the selected item.");
-  await expectIconButton(page, page.getByTestId("confirm-delete"), "Confirm");
+  await expectIconButton(page, page.getByTestId("confirm-delete"), "Delete instance");
   await closeDialog(page);
 
   await page.getByTestId("nav-tokens").click();
@@ -753,6 +753,9 @@ test("dialogs use named icon actions and concise confirmation", async ({
   await expectIconButton(page, page.getByTestId("token-save"), "Save");
   await page.getByTestId("token-save").click();
   await expect(page.getByTestId("token-secret")).toHaveText(secret);
+  // Saving hands over to the dialog that connects the token; the one that made
+  // it is leaving, and is not the one meant.
+  await expect(page.getByRole("dialog", { name: "Create access token" })).toBeHidden();
   await expect(dialog).toBeVisible();
   await expect(page.getByText("Copy now. This token is shown only once.")).toHaveCount(0);
 });
@@ -800,6 +803,7 @@ test("no button on any page or dialog is without a name", async ({ page }) => {
   await page.getByTestId("token-name").fill("agent");
   await page.getByTestId("token-save").click();
   await expect(page.getByTestId("token-secret")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Create access token" })).toBeHidden();
   await check("new token and its addresses");
   // The copy dialog stays open until dismissed.
   await closeDialog(page);
@@ -844,7 +848,7 @@ test("each input of a server connection has an icon and keeps its name", async (
     ["connection-user", "Username"],
     ["connection-password", "Password"],
     ["connection-database", "Database"],
-    ["instance-dsn", "Connection string (paste here)"],
+    ["instance-dsn", "Connection string"],
   ]) {
     const input = page.getByTestId(id);
     // The words stay, and the icon in front of the input does not change what

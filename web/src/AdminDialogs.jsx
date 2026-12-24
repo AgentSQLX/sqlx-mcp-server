@@ -147,7 +147,7 @@ export function SignInDialog({ prompt, flow, onSignedIn, onCancel }) {
       .open()
       .catch(() => ({
         phase: "unavailable",
-        message: "Could not check how to sign in. Try again.",
+        message: "Could not check how to sign in.",
       }))
       .then((next) => {
         if (turn.current === mine) setView(next);
@@ -234,28 +234,26 @@ export function SignInDialog({ prompt, flow, onSignedIn, onCancel }) {
       destroyOnHidden
     >
       {view === null && (
-        <p className="admin-hint" data-testid="admin-checking">
-          Checking how to sign in…
+        <p className="admin-hint" data-testid="admin-checking" role="status">
+          Checking…
         </p>
       )}
       {phase === "unavailable" && (
-        <>
-          <Alert
-            type="error"
-            showIcon
-            data-testid="admin-unavailable"
-            message="Could not check how to sign in."
-            description={view.message}
-          />
-          <p>
+        // The reason said once, and the way out beside it.
+        <Alert
+          type="error"
+          showIcon
+          data-testid="admin-unavailable"
+          message={view.message}
+          action={
             <IconButton
               data-testid="admin-retry"
               label="Try again"
               icon={<RetryIcon />}
               onClick={check}
             />
-          </p>
-        </>
+          }
+        />
       )}
       {setup && (
         <form onSubmit={submit}>

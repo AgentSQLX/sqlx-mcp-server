@@ -76,6 +76,11 @@ function rpcReply(text) {
   return JSON.parse(data ? data.slice("data:".length) : text);
 }
 
+// Ant Design's virtual list puts role=option on hidden accessibility nodes.
+// Click the rendered row of the open dropdown instead.
+const options = (page) => page.locator(".ant-select-dropdown:visible .ant-select-item-option");
+const option = (page, name) => options(page).getByText(name, { exact: true });
+
 // Creating a token shows the addresses that carry it, for every instance the
 // API lists, as text and on the clipboard. Only /api is mocked; the page comes
 // from the real server at BASE_URL.
@@ -101,7 +106,7 @@ test("a new token comes with ready-to-paste MCP addresses", async ({
   await expect(t("token-address-instance")).toContainText("All instances");
   await expect(t("token-client-config")).toHaveText(`${base}/mcp`);
   await t("token-address-instance").click();
-  await page.getByRole("option", { name: "Database app", exact: true }).click();
+  await option(page, "Database app").click();
   await expect(t("token-client-config")).toHaveText(`${base}/db/app/mcp`);
 
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
@@ -114,10 +119,10 @@ test("a new token comes with ready-to-paste MCP addresses", async ({
   await expect.poll(clipboard).toBe(`${base}/db/app/mcp`);
 
   await t("token-addresses-transport").click();
-  await page.getByRole("option", { name: "SSE", exact: true }).click();
+  await option(page, "SSE").click();
   await expect(t("token-client-config")).toHaveText(`${base}/db/app/sse`);
   await t("token-client-format").click();
-  await page.getByRole("option", { name: "Claude Desktop", exact: true }).click();
+  await option(page, "Claude Desktop").click();
   const desktop = JSON.parse(await t("token-client-config").innerText());
   expect(desktop.mcpServers.sql.command).toBe("npx");
   expect(desktop.mcpServers.sql.args).toContain(`${base}/db/app/sse`);
@@ -127,9 +132,9 @@ test("a new token comes with ready-to-paste MCP addresses", async ({
     .poll(async () => JSON.parse(await clipboard()))
     .toEqual(desktop);
   await t("token-client-format").click();
-  await page.getByRole("option", { name: "Codex", exact: true }).click();
+  await option(page, "Codex").click();
   await t("token-addresses-transport").click();
-  await page.getByRole("option", { name: "HTTP", exact: true }).click();
+  await option(page, "HTTP").click();
   await expect(t("token-client-config")).toContainText('[mcp_servers."sql"]');
   await expect(t("token-client-config")).toContainText(`url = "${base}/db/app/mcp"`);
 });
@@ -186,10 +191,7 @@ test("a token limited to chosen instances gets their addresses alone", async ({
   expect(created).toEqual([]);
 
   await t("token-instances").locator(".ant-select-selector").click();
-  await page
-    .locator(".ant-select-item-option")
-    .filter({ hasText: "Database reporting" })
-    .click();
+  await option(page, "Database reporting").click();
   // Closing the list leaves the save button clear.
   await t("token-name").click();
   await t("token-save").click();
@@ -202,8 +204,8 @@ test("a token limited to chosen instances gets their addresses alone", async ({
   await expect(t("token-address-instance")).toContainText("Selected instances");
   await expect(t("token-client-config")).toHaveText(`${base}/mcp`);
   await t("token-address-instance").click();
-  await expect(page.getByRole("option", { name: "Database app", exact: true })).toHaveCount(0);
-  await page.getByRole("option", { name: "Database reporting", exact: true }).click();
+  await expect(options(page)).toHaveText(["Selected instances", "Database reporting"]);
+  await option(page, "Database reporting").click();
   await expect(t("token-client-config")).toHaveText(`${base}/db/reporting/mcp`);
 });
 
@@ -237,12 +239,13 @@ test("real backend serves a shown address until the token is revoked", async ({
   expect(answer.status()).toBe(200);
   expect(await answer.text()).toContain("serverInfo");
 
-  await page.getByRole("dialog").getByLabel("Close", { exact: true }).click();
+  const setup = page.getByRole("dialog", { name: `Connect MCP · ${name}`, exact: true });
+  await setup.getByRole("button", { name: "Close", exact: true }).click();
   await page.reload();
   await t("token-row-" + name).getByTestId("token-copy").click();
   await expect(t("token-secret")).toHaveText(secret);
   await expect(t("token-client-config")).toHaveText(gateway);
-  await page.getByRole("dialog").getByLabel("Close", { exact: true }).click();
+  await setup.getByRole("button", { name: "Close", exact: true }).click();
 
   await t("token-row-" + name)
     .getByTestId("token-revoke")
@@ -290,10 +293,7 @@ test("real backend keeps a token to the instances chosen for it", async ({
     await t("token-name").fill(name);
     await page.getByRole("radio", { name: "Selected instances", exact: true }).check();
     await t("token-instances").locator(".ant-select-selector").click();
-    await page
-      .locator(".ant-select-item-option")
-      .filter({ hasText: "Database " + kept })
-      .click();
+    await option(page, "Database " + kept).click();
     await t("token-name").click();
     await t("token-save").click();
     const secret = (await t("token-secret").innerText()).trim();
@@ -303,8 +303,8 @@ test("real backend keeps a token to the instances chosen for it", async ({
 
     const gateway = await t("token-client-config").innerText();
     await t("token-address-instance").click();
-    await expect(page.getByRole("option", { name: "Database " + other, exact: true })).toHaveCount(0);
-    await page.getByRole("option", { name: "Database " + kept, exact: true }).click();
+    await expect(options(page)).toHaveText(["Selected instances", "Database " + kept]);
+    await option(page, "Database " + kept).click();
     const opened = await request.post(gateway, {
       headers: mcpHeaders,
       data: initialize,

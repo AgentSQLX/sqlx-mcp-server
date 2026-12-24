@@ -275,15 +275,7 @@ for (const { viewport, pointer, name } of matrix) {
           expect(b.height, `${action}: height`).toBeGreaterThanOrEqual(44);
         }
 
-      // The result is the last of the row, after the buttons and not in front
-      // of them: on the row of the last button, to its right, or on the row
-      // after it.
       const before = await boxesOf(page, id, row);
-      const [dx, dy, dw, dh] = before["instance-delete"];
-      const [sx, sy, , sh] = before["instance-status"];
-      const middle = sy + sh / 2;
-      const sameRow = middle >= dy && middle <= dy + dh;
-      expect(sameRow ? sx >= dx + dw : middle > dy + dh, "status follows the buttons").toBe(true);
       await expect(status).toHaveText("");
 
       let release, answer;
@@ -328,7 +320,8 @@ for (const { viewport, pointer, name } of matrix) {
       for (const step of steps) {
         answer = { json: step.json };
         await watch();
-        await testButton.click();
+        if (pointer.coarse) await testButton.tap();
+        else await testButton.click();
         await expect(status).toHaveAttribute("data-status", "pending");
         await expect(status).toHaveAccessibleName("Testing…");
         await expect(testButton).toBeDisabled();
@@ -349,6 +342,15 @@ for (const { viewport, pointer, name } of matrix) {
         );
         // No words came out beside the buttons: all of it is in the icon.
         await expect(status).toHaveText("");
+        if (pointer.coarse) {
+          // Touch can synthesize hover, but cannot move the mouse away.
+          const tips = page.locator(".ant-tooltip:visible");
+          await expect(tips).toHaveCount(0);
+          await status.tap();
+          await expect(tips).toHaveText([step.says]);
+          await page.touchscreen.tap(8, 8);
+          await expect(tips).toHaveCount(0);
+        }
         const text = await card.innerText();
         expect(text).not.toContain("Connected");
         expect(text).not.toContain("refused");

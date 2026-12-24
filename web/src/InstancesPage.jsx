@@ -62,7 +62,10 @@ export default function InstancesPage({ instances, def, status, browse, objects,
                       onClick={() => onDefault(i)}
                     />
                   </span>
+                  {/* Drop pending hover timers with the button they belong to.
+                      A tap may synthesize mouseenter but never mouseleave. */}
                   <IconButton
+                    key={status[i.id]?.pending ? "testing" : "idle"}
                     data-testid="instance-test"
                     label="Test connection"
                     icon={<TestIcon />}

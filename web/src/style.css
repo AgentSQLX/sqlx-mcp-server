@@ -53,8 +53,18 @@ header {
 .ant-modal-body form > .icon-button-disabled:last-child { display: block; margin: 16px 0 0 auto; }
 .token-addresses pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ant-modal-body code { overflow-wrap: anywhere; }
+.instance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 @media (pointer: coarse) {
   .ant-btn { min-width: 44px; min-height: 44px; }
+  /* Five 44px buttons and the status icon are 264px with a 4px gap: they fit
+     the narrowest card (320px, 270px inside) on one row, the status after the
+     buttons. With 8px they are 284px and the icon would drop under them. */
+  .instance-actions { gap: 4px; }
 }
 section {
   display: grid;

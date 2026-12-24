@@ -1,5 +1,5 @@
 import React from "react";
-import { Alert, Button, Card, Space, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Tag, Tooltip, Typography } from "antd";
 import IconButton from "./IconButton.jsx";
 import { AddIcon, BrowseIcon, DefaultIcon, DeleteIcon, EditIcon, InstanceIcon, IsDefaultIcon, NextIcon, ObjectIcon, StatusIcon, TestIcon, withIcon } from "./icons.jsx";
 import { statusView } from "./presentation.mjs";
@@ -50,7 +50,7 @@ export default function InstancesPage({ instances, def, status, browse, objects,
                   {i.user && <div title="User">{i.user}</div>}
                   {i.memo && <div className="instance-secondary">{i.memo}</div>}
                 </div>
-                <Space wrap>
+                <div className="instance-actions">
                   <span
                     data-testid="instance-default-state"
                     data-default={String(def === i.id)}
@@ -92,7 +92,7 @@ export default function InstancesPage({ instances, def, status, browse, objects,
                     onClick={() => onDelete(i)}
                   />
                   <InstanceStatus instance={i} tested={status[i.id]} />
-                </Space>
+                </div>
               </Card>
             ))}
           </section>

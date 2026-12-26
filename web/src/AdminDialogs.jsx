@@ -147,7 +147,7 @@ export function SignInDialog({ prompt, flow, onSignedIn, onCancel }) {
       .open()
       .catch(() => ({
         phase: "unavailable",
-        message: "Could not check how to sign in. Try again.",
+        message: "Could not check how to sign in.",
       }))
       .then((next) => {
         if (turn.current === mine) setView(next);
@@ -233,44 +233,30 @@ export function SignInDialog({ prompt, flow, onSignedIn, onCancel }) {
       footer={null}
       destroyOnHidden
     >
-      {prompt?.reason === "invalid" && !setup && (
-        <Alert
-          type="warning"
-          showIcon
-          data-testid="admin-token-rejected"
-          message="Your session has ended. Sign in again."
-        />
-      )}
       {view === null && (
-        <p className="admin-hint" data-testid="admin-checking">
-          Checking how to sign in…
+        <p className="admin-hint" data-testid="admin-checking" role="status">
+          Checking…
         </p>
       )}
       {phase === "unavailable" && (
-        <>
-          <Alert
-            type="error"
-            showIcon
-            data-testid="admin-unavailable"
-            message="Could not check how to sign in."
-            description={view.message}
-          />
-          <p>
+        // The reason said once, and the way out beside it.
+        <Alert
+          type="error"
+          showIcon
+          data-testid="admin-unavailable"
+          message={view.message}
+          action={
             <IconButton
               data-testid="admin-retry"
               label="Try again"
               icon={<RetryIcon />}
               onClick={check}
             />
-          </p>
-        </>
+          }
+        />
       )}
       {setup && (
         <form onSubmit={submit}>
-          <p>
-            This server has no admin password yet. The first one chosen here
-            protects the management UI.
-          </p>
           <PasswordField
             label="New password"
             testId="admin-password-new"
@@ -294,10 +280,6 @@ export function SignInDialog({ prompt, flow, onSignedIn, onCancel }) {
             left={left}
             testId="admin-password-notice"
           />
-          <p className="admin-hint">
-            Only a hash of it is kept on the server. This browser keeps a
-            session, not the password, until you sign out.
-          </p>
           <IconButton
             type="primary"
             htmlType="submit"
@@ -311,11 +293,6 @@ export function SignInDialog({ prompt, flow, onSignedIn, onCancel }) {
       )}
       {phase === "login" && (
         <form onSubmit={submit}>
-          {tokenOnly && (
-            <p>
-              This server has no admin password. Sign in with its ADMIN_TOKEN.
-            </p>
-          )}
           <PasswordField
             label={tokenOnly ? "Admin token" : "Password"}
             testId="admin-token-input"
@@ -330,10 +307,6 @@ export function SignInDialog({ prompt, flow, onSignedIn, onCancel }) {
             tokenOnly={tokenOnly}
             testId="admin-password-notice"
           />
-          <p className="admin-hint">
-            This browser keeps a session, not the {tokenOnly ? "token" : "password"},
-            until you sign out.
-          </p>
           <IconButton
             type="primary"
             htmlType="submit"
@@ -452,9 +425,6 @@ export function ChangePasswordDialog({
           problem={repeatProblem(password, confirm)}
         />
         <Notice notice={notice} left={left} testId="admin-change-notice" />
-        <p className="admin-hint">
-          Every other session is signed out; this one stays.
-        </p>
         <IconButton
           type="primary"
           htmlType="submit"

@@ -43,12 +43,15 @@ async function mockServer(page, init = {}) {
       body: request.postData(),
     });
     const body = () => request.postDataJSON() ?? {};
-    if (path === "/api/admin/status")
+    if (path === "/api/admin/status") {
+      // A test that holds the answer back sees the dialog while it waits.
+      if (server.holdStatus) await server.holdStatus;
       return server.statusDown
         ? route.fulfill({ status: 500, json: { error: "boom" } })
         : route.fulfill({
             json: { state: server.state, password: server.hasPassword },
           });
+    }
     if (path === "/api/admin/setup") {
       if (server.state !== "setup")
         return route.fulfill({
@@ -273,14 +276,64 @@ test("a server that cannot say how to sign in gets no guessed form", async ({
   page,
 }) => {
   const server = await visit(page, { statusDown: true });
-  await expect(page.getByTestId("admin-unavailable")).toContainText(
-    "Could not check how to sign in.",
+  // The one thing to know, said once, with the way out beside it.
+  const alert = page.getByTestId("admin-unavailable");
+  await expect(alert).toHaveText(
+    "The server could not say how to sign in (500).",
   );
+  await expect(page.getByRole("dialog").getByText(/how to sign in/)).toHaveCount(
+    1,
+  );
+  await expect(alert.getByTestId("admin-retry")).toBeVisible();
   await expect(page.getByTestId("admin-token-input")).toHaveCount(0);
   await expect(page.getByTestId("admin-password-new")).toHaveCount(0);
   server.statusDown = false;
   await page.getByTestId("admin-retry").click();
   await expect(page.getByTestId("admin-token-input")).toBeVisible();
+});
+
+test("while the server is asked how to sign in, the dialog only says it is checking", async ({
+  page,
+}) => {
+  let release;
+  const holdStatus = new Promise((resolve) => (release = resolve));
+  await visit(page, { holdStatus });
+  await expect(page.getByTestId("admin-checking")).toHaveText("Checking…");
+  await expect(page.getByTestId("admin-token-input")).toHaveCount(0);
+  release();
+  await expect(page.getByTestId("admin-token-input")).toBeVisible();
+  await expect(page.getByTestId("admin-checking")).toHaveCount(0);
+});
+
+test("signing in is a field and a button, whether it is the first time or the session has ended", async ({
+  page,
+}) => {
+  const server = await visit(page);
+  const dialog = page.getByRole("dialog");
+  // The title and the field: nothing about where a session is kept, nor about
+  // one that has ended.
+  const bare = /^\s*Sign in\s*Password\s*$/;
+  await expect(page.getByTestId("admin-token-input")).toBeVisible();
+  await expect(dialog).toHaveText(bare);
+  await expect(page.getByTestId("admin-password-notice")).toHaveCount(0);
+  await signIn(page);
+  await expect(dialog).toBeHidden();
+
+  // The server forgets the session; the next request asks for a sign-in again,
+  // and the dialog is no wordier than the first time.
+  server.sessions.clear();
+  await page
+    .getByTestId("instance-row-app")
+    .getByTestId("instance-test")
+    .click();
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("admin-token-input")).toBeVisible();
+  await expect(dialog).toHaveText(bare);
+  await expect(page.getByTestId("admin-password-notice")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText(
+    /session|keeps|has ended|expired/i,
+    { useInnerText: true },
+  );
 });
 
 test("someone else chose the password first", async ({ page }) => {

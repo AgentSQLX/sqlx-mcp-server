@@ -86,18 +86,57 @@ data directory securely; DSNs are protected by filesystem permissions, not encry
 The API returns no saved password, but it can send one elsewhere; see
 [Editing a saved connection](#editing-a-saved-connection).
 
-Tokens are shown only at creation and stored as digests. Next to a new token,
-the UI lists the addresses that carry it in the path, built from the address the
-browser uses: `/t/TOKEN/mcp` for the gateway and `/t/TOKEN/db/ID/mcp` for each
-instance the token reaches, each with a copy button. A switch turns them into
-`/sse` addresses for clients that only speak SSE, and a client config in the
-`mcpServers` format names one server per instance (`sql-ID`), or the gateway
-(`sql`) when there is no instance.
+New MCP tokens have the format `sp-` plus the complete UUID v4 value encoded as
+25 zero-padded base-36 characters (`[0-9a-z]`): 28 characters total and 122 random
+bits from a cryptographically secure random source. Existing `sqlmcp_` and
+`sp-` tokens with 32-character suffixes remain valid; admin session and internal ID formats are unchanged.
+New tokens support repeat copying through `GET /api/tokens/{id}/secret` behind
+admin authentication. Authentication uses digests, while recoverable secrets are
+AES-GCM encrypted in `tokens.sqlite` with an owner-only `tokens.key`; back up both.
+Older hash-only tokens return 409 when copied and need replacement for this action.
+Token lists return no secret. Opaque token permissions can be changed with
+`PATCH /api/tokens/{id}`: omitted fields remain unchanged, `instances: null`
+means all instances and `instances: []` means none. Each authorization check
+reads the execute permission and instance grants from the same snapshot, so a
+concurrent edit takes effect as a whole.
+
+### Connect MCP
+
+The same dialog opens after creation and from the **Connect MCP** action. Choose
+the gateway or an allowed instance, then a format and transport. Prefer HTTP
+(Streamable HTTP); SSE is for older clients. JSON and TOML describe specific
+client configurations, not universal file formats defined by MCP.
+
+| Format | Client | Credential expected by the default template |
+| --- | --- | --- |
+| JSON | Claude Desktop local `mcpServers`, via `mcp-remote` | `SQL_MCP_AUTH_HEADER` = `Bearer <token>` |
+| TOML + HTTP | Codex native Streamable HTTP | `SQL_MCP_AUTH_TOKEN` = `<token>` **without** `Bearer` |
+| TOML + SSE | Codex stdio, via `mcp-remote` | `SQL_MCP_AUTH_HEADER` = `Bearer <token>` |
+| URL | Address-only clients | The **link itself** includes the key: `/t/TOKEN/mcp` or `/t/TOKEN/db/ID/mcp`, and similarly for `/sse`. |
+
+Use the MCP access token, never an admin token or browser session. Set the variable
+in the **client** environment; a server `.env` does not configure the client.
+The bridge requires Node.js and `npx`. It expands the header variable itself.
+Desktop apps may not pass shell variables to child processes. If you cannot pass
+the variable, **Include token** copies a ready-to-use configuration with the key
+in `env` (bridge) or `http_headers` (native HTTP). This puts a secret in the
+clipboard and the local file: keep both private and never commit that file.
+Changing format or transport or reopening the dialog resets the checkbox.
+For an old hash-only token, paste the original value to generate configuration
+locally. The browser does not verify that the pasted key belongs to the record.
+
+JSON and TOML use `/mcp` or `/db/ID/mcp` on the browser's origin without a key
+in the URL. Follow the [MCP Bearer header convention](https://modelcontextprotocol.io/specification/latest/basic/authorization#access-token-usage)
+on every request, including the legacy SSE GET and each POST to its announced
+message endpoint. This is a pre-issued key, not OAuth discovery or login. Path
+and query credentials are compatibility features. The UI requires HTTPS for
+Bearer exports except on loopback; forward `Authorization` through the proxy
+and keep it out of logs.
 
 A new token reaches every instance, including ones added later, unless
-**Only the instances chosen here** limits it to the instances picked in the
+**Selected instances** limits it to the instances picked in the
 list; the API takes them as `instances` in `POST /api/tokens`. The token list
-tags what each token reaches. A limited token's `list_instances` shows its
+uses icons with hover/focus labels for permissions and scope. A limited token's `list_instances` shows its
 instances alone, its calls on other instances fail as for a missing instance,
 and the fixed routes of other instances answer 404. Deleting an instance
 removes it from every token, and an instance added later in the UI or the API

@@ -8,12 +8,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	_ "modernc.org/sqlite" // Registers the "sqlite" driver.
 )
 
@@ -21,15 +23,15 @@ const (
 	// storeFileName is the token database kept inside the data directory so it
 	// never shares migration ownership with other modules.
 	storeFileName = "tokens.sqlite"
-	schemaVersion = 2
+	schemaVersion = 3
 
 	settingAuthEnabled = "auth_enabled"
 	migrationBudget    = 10 * time.Second
 	queryBudget        = 5 * time.Second
 )
 
-// record is the non-secret metadata kept for each token. The plaintext token
-// and its digest never leave the store package.
+// record is non-secret metadata. Digests authenticate requests; encrypted
+// secrets are read only through an explicit admin action.
 //
 // A token reaches every instance, including ones added later, when
 // AllInstances is set; otherwise only the instance IDs in Instances, sorted,
@@ -42,10 +44,12 @@ type record struct {
 	AllInstances bool
 	Instances    []string
 	CreatedAt    string
+	CanCopy      bool
 }
 
 type store struct {
-	db *sql.DB
+	db  *sql.DB
+	key []byte
 }
 
 func openStore(dataDir string) (*store, error) {
@@ -79,7 +83,24 @@ func openStore(dataDir string) (*store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &store{db: db}, nil
+	keyPath := filepath.Join(dataDir, "tokens.key")
+	if _, err := os.Stat(keyPath); errors.Is(err, os.ErrNotExist) {
+		var count int
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM token_secrets`).Scan(&count); err != nil {
+			db.Close()
+			return nil, err
+		}
+		if count > 0 {
+			db.Close()
+			return nil, errors.New("tokens: tokens.key is missing; restore it with tokens.sqlite")
+		}
+	}
+	key, err := openSecretKey(keyPath)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &store{db: db, key: key}, nil
 }
 
 // ensureStoreFile creates the database file with owner-only permissions before
@@ -173,6 +194,14 @@ func migrate(ctx context.Context, db *sql.DB) error {
 			}
 		}
 	}
+	if version < 3 {
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE token_secrets (token_id TEXT PRIMARY KEY, ciphertext BLOB NOT NULL)`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `PRAGMA user_version = 3`); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("tokens: commit migration: %w", err)
 	}
@@ -200,9 +229,17 @@ func (s *store) authRequired(ctx context.Context) (bool, error) {
 
 // lookup returns the token whose digest is tokenHash, with its instances.
 func (s *store) lookup(ctx context.Context, tokenHash string) (record, bool, error) {
+	// An edit can replace both the execute flag and the instance grants.
+	// Read them in the same snapshot, as list does.
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return record{}, false, fmt.Errorf("tokens: begin lookup: %w", err)
+	}
+	defer tx.Rollback()
+
 	rec := record{}
 	var allowExecute, allInstances int
-	err := s.db.QueryRowContext(ctx, `
+	err = tx.QueryRowContext(ctx, `
 		SELECT id, name, allow_execute, all_instances, created_at FROM tokens WHERE token_hash = ?`,
 		tokenHash).Scan(&rec.ID, &rec.Name, &allowExecute, &allInstances, &rec.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -217,7 +254,7 @@ func (s *store) lookup(ctx context.Context, tokenHash string) (record, bool, err
 	if rec.AllInstances {
 		return rec, true, nil
 	}
-	scopes, err := readInstances(ctx, s.db, rec.ID)
+	scopes, err := readInstances(ctx, tx, rec.ID)
 	if err != nil {
 		return record{}, false, err
 	}
@@ -228,19 +265,14 @@ func (s *store) lookup(ctx context.Context, tokenHash string) (record, bool, err
 	return rec, true, nil
 }
 
-// queryer is a *sql.DB or a *sql.Tx.
-type queryer interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-}
-
-// readInstances returns the instance IDs granted to each limited token,
-// sorted; with a tokenID, only to that token.
-func readInstances(ctx context.Context, q queryer, tokenID string) (map[string][]string, error) {
+// readInstances reads sorted instance IDs in the transaction that read the
+// token flags. With a tokenID, it only reads grants for that token.
+func readInstances(ctx context.Context, tx *sql.Tx, tokenID string) (map[string][]string, error) {
 	query, args := `SELECT token_id, instance_id FROM token_instances ORDER BY token_id, instance_id`, []any{}
 	if tokenID != "" {
 		query, args = `SELECT token_id, instance_id FROM token_instances WHERE token_id = ? ORDER BY instance_id`, []any{tokenID}
 	}
-	rows, err := q.QueryContext(ctx, query, args...)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("tokens: read token instances: %w", err)
 	}
@@ -259,7 +291,7 @@ func readInstances(ctx context.Context, q queryer, tokenID string) (map[string][
 	return scopes, nil
 }
 
-func (s *store) create(ctx context.Context, rec record, tokenHash string) error {
+func (s *store) create(ctx context.Context, rec record, tokenHash string, secret ...string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("tokens: begin token creation: %w", err)
@@ -277,6 +309,15 @@ func (s *store) create(ctx context.Context, rec record, tokenHash string) error 
 			INSERT INTO token_instances (token_id, instance_id) VALUES (?, ?)`,
 			rec.ID, instance); err != nil {
 			return fmt.Errorf("tokens: insert token instance: %w", err)
+		}
+	}
+	if len(secret) > 0 {
+		ciphertext, err := sealSecret(s.key, rec.ID, secret[0])
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO token_secrets(token_id, ciphertext) VALUES (?, ?)`, rec.ID, ciphertext); err != nil {
+			return err
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -299,7 +340,7 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	}
 	defer tx.Rollback()
 	rows, err := tx.QueryContext(ctx, `
-		SELECT id, name, allow_execute, all_instances, created_at FROM tokens ORDER BY seq`)
+		SELECT id, name, allow_execute, all_instances, created_at, EXISTS(SELECT 1 FROM token_secrets WHERE token_id = tokens.id) FROM tokens ORDER BY seq`)
 	if err != nil {
 		return nil, fmt.Errorf("tokens: list tokens: %w", err)
 	}
@@ -309,7 +350,7 @@ func (s *store) list(ctx context.Context) ([]record, error) {
 	for rows.Next() {
 		rec := record{}
 		var allowExecute, allInstances int
-		if err := rows.Scan(&rec.ID, &rec.Name, &allowExecute, &allInstances, &rec.CreatedAt); err != nil {
+		if err := rows.Scan(&rec.ID, &rec.Name, &allowExecute, &allInstances, &rec.CreatedAt, &rec.CanCopy); err != nil {
 			return nil, fmt.Errorf("tokens: scan token: %w", err)
 		}
 		rec.AllowExecute = allowExecute == 1
@@ -343,6 +384,9 @@ func (s *store) delete(ctx context.Context, id string) (bool, error) {
 	}
 	defer tx.Rollback()
 
+	if _, err := tx.ExecContext(ctx, `DELETE FROM token_secrets WHERE token_id = ?`, id); err != nil {
+		return false, err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM token_instances WHERE token_id = ?`, id); err != nil {
 		return false, fmt.Errorf("tokens: revoke token: %w", err)
 	}
@@ -376,14 +420,16 @@ func (s *store) forgetInstance(ctx context.Context, instance string) error {
 	return nil
 }
 
-// newTokenSecret returns a URL-safe high-entropy bearer token. The prefix makes
-// leaked credentials easy to recognize without weakening entropy.
+// newTokenSecret encodes a complete cryptographically random UUID v4 in base 36.
+// Its 122 random bits are preserved; leading zeroes keep the suffix at 25 chars.
 func newTokenSecret() (string, error) {
-	buf := make([]byte, 32)
-	if _, err := rand.Read(buf); err != nil {
+	const length = 25
+	id, err := uuid.NewRandom()
+	if err != nil {
 		return "", fmt.Errorf("tokens: generate secret: %w", err)
 	}
-	return "sqlmcp_" + hex.EncodeToString(buf), nil
+	suffix := new(big.Int).SetBytes(id[:]).Text(36)
+	return "sp-" + strings.Repeat("0", length-len(suffix)) + suffix, nil
 }
 
 func newTokenID() (string, error) {

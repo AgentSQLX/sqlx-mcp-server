@@ -30,7 +30,9 @@ const (
 // added later (all_instances true, instances []). With a list of instance IDs
 // it reaches only those; they must exist. If one of them is deleted or
 // created again while the token is created, POST answers 409 and stores
-// nothing. The plaintext token appears only in the POST response. Errors are
+// nothing. Plaintext appears in POST and explicit GET /{id}/secret responses.
+// PATCH /{id} changes name and permissions; omitted fields keep their values.
+// Errors are
 // JSON objects {"error":"..."}. The API has no login of its own and no rule
 // about Origin: serve mounts it behind the admin credentials
 // check (internal/adminauth), which only the Authorization header can satisfy,
@@ -41,6 +43,29 @@ func (m *Manager) Handler() http.Handler {
 
 func (m *Manager) serveAPI(w http.ResponseWriter, r *http.Request) {
 	setNoStore(w.Header())
+	if path, found := strings.CutSuffix(r.URL.EscapedPath(), "/secret"); found {
+		id, ok := matchTokensPath(path)
+		if !ok || id == "" {
+			writeJSONError(w, 404, "not found")
+			return
+		}
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			writeJSONError(w, 405, "method not allowed")
+			return
+		}
+		secret, status, err := m.secret(r.Context(), id)
+		if err != nil {
+			if status == 500 {
+				writeStoreError(w, err)
+			} else {
+				writeJSONError(w, status, err.Error())
+			}
+			return
+		}
+		writeJSON(w, 200, map[string]string{"token": secret})
+		return
+	}
 
 	id, ok := matchTokensPath(r.URL.EscapedPath())
 	if !ok {
@@ -59,8 +84,46 @@ func (m *Manager) serveAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if r.Method == http.MethodPatch {
+		if mt := mediaType(r.Header.Get("Content-Type")); mt != "" && mt != "application/json" {
+			writeJSONError(w, 415, "Content-Type must be application/json")
+			return
+		}
+		var req *patchRequest
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&req); err != nil {
+			writeJSONError(w, decodeErrorStatus(err), decodeError(err).Error())
+			return
+		}
+		if req == nil {
+			writeJSONError(w, 400, "request body must be a JSON object")
+			return
+		}
+		if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+			writeJSONError(w, 400, "request body must be a single valid JSON object")
+			return
+		}
+		rec, found, err := m.updateToken(r.Context(), id, *req)
+		if err != nil {
+			if isValidationError(err) {
+				writeJSONError(w, 400, err.Error())
+			} else if errors.Is(err, ErrConflict) {
+				writeJSONError(w, 409, "an instance changed; try again")
+			} else {
+				writeStoreError(w, err)
+			}
+			return
+		}
+		if !found {
+			writeJSONError(w, 404, "token not found")
+			return
+		}
+		writeJSON(w, 200, newTokenJSON(rec))
+		return
+	}
 	if r.Method != http.MethodDelete {
-		w.Header().Set("Allow", "DELETE")
+		w.Header().Set("Allow", "DELETE, PATCH")
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
@@ -150,6 +213,9 @@ type tokenJSON struct {
 	AllInstances bool     `json:"all_instances"`
 	Instances    []string `json:"instances"`
 	CreatedAt    string   `json:"created_at"`
+	Format       string   `json:"format"`
+	Editable     bool     `json:"editable"`
+	CanCopy      bool     `json:"can_copy"`
 }
 
 func newTokenJSON(rec record) tokenJSON {
@@ -164,6 +230,9 @@ func newTokenJSON(rec record) tokenJSON {
 		AllInstances: rec.AllInstances,
 		Instances:    instances,
 		CreatedAt:    rec.CreatedAt,
+		Format:       "opaque",
+		Editable:     true,
+		CanCopy:      rec.CanCopy,
 	}
 }
 

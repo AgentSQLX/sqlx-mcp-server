@@ -45,7 +45,7 @@ type defaultRequest struct {
 }
 
 // instanceView is the HTTP representation of an instance. It deliberately has
-// no DSN, host, user or password field, and its shape is also used for the
+// no DSN, password or connection parameters, and its shape is also used for the
 // create and patch responses. GET /api/instances/{id}/connection is the one
 // route that shows a stored DSN, and only without its secrets.
 type instanceView struct {
@@ -54,6 +54,10 @@ type instanceView struct {
 	Memo         string `json:"memo"`
 	Driver       string `json:"driver"`
 	Dialect      string `json:"dialect"`
+	Host         string `json:"host,omitempty"`
+	Port         string `json:"port,omitempty"`
+	Database     string `json:"database,omitempty"`
+	User         string `json:"user,omitempty"`
 	Source       string `json:"source"`
 	Status       string `json:"status"`
 	LastError    string `json:"last_error,omitempty"`
@@ -372,7 +376,8 @@ func (m *Manager) serveSetDefault(w http.ResponseWriter, r *http.Request) {
 // newInstanceView converts a stored record to its secret-free HTTP form.
 func newInstanceView(rec record) instanceView {
 	driver, dialect := "unknown", "SQL"
-	if cfg, err := dsn.Parse(rec.DSN); err == nil {
+	cfg, parseErr := dsn.Parse(rec.DSN)
+	if parseErr == nil {
 		driver, dialect = string(cfg.Driver), cfg.Driver.DisplayName()
 	}
 	view := instanceView{
@@ -388,6 +393,10 @@ func newInstanceView(rec record) instanceView {
 		MaxIdleConns: rec.MaxIdleConns,
 		CreatedAt:    formatUnix(rec.CreatedAt),
 		UpdatedAt:    formatUnix(rec.UpdatedAt),
+	}
+	if parseErr == nil {
+		s := summarizeDSN(cfg, rec.DSN)
+		view.Host, view.Port, view.Database, view.User = s.Host, s.Port, s.Database, s.User
 	}
 	if rec.StatusError != "" {
 		// Records written by older versions may use narrower redaction rules.

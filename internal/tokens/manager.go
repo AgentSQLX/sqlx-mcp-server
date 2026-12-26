@@ -295,6 +295,7 @@ func (m *Manager) createToken(ctx context.Context, name string, allowExecute boo
 		AllInstances: instances == nil,
 		Instances:    instances,
 		CreatedAt:    time.Now().UTC().Format(time.RFC3339),
+		CanCopy:      true,
 	}
 	if rec.Instances == nil {
 		rec.Instances = []string{}
@@ -310,7 +311,7 @@ func (m *Manager) createToken(ctx context.Context, name string, allowExecute boo
 	if instances != nil && !slices.Equal(before, m.forgetCountsLocked(instances)) {
 		return record{}, "", ErrConflict
 	}
-	if err := m.store.create(ctx, rec, digest(secret)); err != nil {
+	if err := m.store.create(ctx, rec, digest(secret), secret); err != nil {
 		return record{}, "", err
 	}
 	return rec, secret, nil

@@ -1,74 +1,84 @@
 import React, { useState } from "react";
-import { Switch, Typography } from "antd";
-import { clientConfig, mcpAddresses } from "./mcpUrls.mjs";
-import { AllInstancesIcon, ConfigIcon, InstanceIcon } from "./icons.jsx";
+import { Alert, Checkbox, Select, Space, Typography } from "antd";
+import { connectionConfig, HEADER_ENV, TOKEN_ENV } from "./mcpUrls.mjs";
 
-const { Paragraph, Text } = Typography;
+const formats = [
+  { value: "url", label: "URL", title: "Address only" },
+  { value: "json", label: "JSON", title: "Claude Desktop · mcp-remote" },
+  { value: "toml", label: "TOML", title: "Codex" },
+];
 
-// TokenAddresses lists the addresses that carry a new token in the path,
-// ready to paste into a client that takes only an address, and the client
-// config that names them. The switch gives SSE addresses for legacy clients.
-// The addresses start with the origin the browser reached the server at, so
-// they also hold behind a reverse proxy. ids are the instances the token
-// reaches; all says it reaches every instance, so the gateway does too.
-export default function TokenAddresses({ token, ids, all = true }) {
-  const [sse, setSSE] = useState(false);
-  const addresses = mcpAddresses(
-    location.origin,
-    token,
-    ids,
-    sse ? "sse" : "mcp",
-  );
-  const rows = [
-    {
-      key: "gateway",
-      icon: <AllInstancesIcon />,
-      label: all ? "All instances" : "Every instance it reaches",
-      url: addresses.gateway,
-    },
-    ...addresses.instances.map(({ id, url }) => ({
-      key: "db-" + id,
-      icon: <InstanceIcon />,
-      label: id,
-      url,
-    })),
-  ];
-  const config = clientConfig(addresses);
+export default function TokenAddresses({ token, ids, all = true, instances = [] }) {
+  const [transport, setTransport] = useState("mcp");
+  const [format, setFormat] = useState("url");
+  const [selected, setSelected] = useState("");
+  const [includeToken, setIncludeToken] = useState(false);
+  const instance = ids.includes(selected) ? selected : "";
+  const names = new Map(instances.map((i) => [i.id, i.name || i.id]));
+  const direct = format === "toml" && transport === "mcp";
+  const hint = direct ? `${TOKEN_ENV} = <token>` : `${HEADER_ENV} = Bearer <token>`;
+  let config, error;
+  try {
+    config = connectionConfig({ origin: location.origin, token, instance, format, transport, includeToken });
+  } catch (e) {
+    error = e.message;
+  }
   return (
     <div className="token-addresses" data-testid="token-addresses">
-      <Paragraph>
-        Clients that take only an address can use one of these. Each carries the
-        token, so keep it as secret as the token.
-      </Paragraph>
-      <label>
-        <Switch
-          size="small"
-          checked={sse}
-          onChange={setSSE}
-          data-testid="token-addresses-sse"
-        />{" "}
-        SSE addresses, for clients without Streamable HTTP
-      </label>
-      {rows.map(({ key, icon, label, url }) => (
-        <Paragraph key={key} data-testid={"token-address-" + key}>
-          <Text strong>
-            {icon} {label}
-          </Text>
-          <br />
-          <Text code copyable={{ text: url }} data-testid="token-address-url">
-            {url}
-          </Text>
-        </Paragraph>
-      ))}
-      <Paragraph
-        copyable={{ text: config }}
-        data-testid="token-client-config-copy"
-      >
-        <Text strong>
-          <ConfigIcon /> Client config
-        </Text>
-      </Paragraph>
-      <pre data-testid="token-client-config">{config}</pre>
+      <Space wrap style={{ display: "flex", marginBottom: 12 }}>
+        <Select
+          aria-label="Instance"
+          data-testid="token-address-instance"
+          value={instance}
+          onChange={setSelected}
+          style={{ minWidth: 150, maxWidth: "100%" }}
+          options={[
+            { value: "", label: all ? "All instances" : "Selected instances" },
+            ...ids.map((id) => ({ value: id, label: names.get(id) || id })),
+          ]}
+        />
+        <Select
+          aria-label="Client format"
+          data-testid="token-client-format"
+          value={format}
+          onChange={(value) => { setIncludeToken(false); setFormat(value); }}
+          options={formats}
+          style={{ width: 96 }}
+        />
+        <Select
+          aria-label="Transport"
+          data-testid="token-addresses-transport"
+          value={transport}
+          onChange={(value) => { setIncludeToken(false); setTransport(value); }}
+          options={[{ value: "mcp", label: "HTTP", title: "Streamable HTTP" }, { value: "sse", label: "SSE (legacy)" }]}
+          style={{ width: 132 }}
+        />
+      </Space>
+      {error ? (
+        <Alert type="error" showIcon message={error} />
+      ) : (
+        <>
+          {format === "url" ? (
+            <Typography.Text type="secondary">Includes token</Typography.Text>
+          ) : (
+            <div className="token-auth">
+              <Checkbox checked={includeToken} onChange={(e) => setIncludeToken(e.target.checked)}>
+                Include token
+              </Checkbox>
+              <Typography.Text type="secondary">
+                {includeToken ? "Plaintext in config" : <code>{hint}</code>}
+              </Typography.Text>
+            </div>
+          )}
+          <Typography.Paragraph
+            key={`${format}-${transport}-${instance}-${includeToken}`}
+            copyable={{ text: config }}
+            data-testid="token-client-config-copy"
+          >
+            <pre data-testid="token-client-config">{config}</pre>
+          </Typography.Paragraph>
+        </>
+      )}
     </div>
   );
 }

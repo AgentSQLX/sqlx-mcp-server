@@ -86,7 +86,7 @@ export default function ConnectionFields({ form, set, request }) {
           type="info"
           data-testid="connection-hidden"
           message="This connection cannot be shown without its secrets."
-          description="Name and notes can still be changed. Replace the connection through the API."
+          description="You can edit its name and notes."
         />
       )}
       {!form.hidden && form.connection && (
@@ -259,7 +259,16 @@ export default function ConnectionFields({ form, set, request }) {
               return (
                 <div key={key}>
                   <p>{key}</p>
-                  <Space wrap role="radiogroup" aria-label={key}>
+                  <Space wrap role="radiogroup" aria-label={key} onKeyDown={(event) => {
+                    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+                    const choices = [...event.currentTarget.querySelectorAll('[role="radio"]')];
+                    const index = choices.indexOf(document.activeElement);
+                    if (index < 0) return;
+                    event.preventDefault();
+                    const next = event.key === "Home" ? 0 : event.key === "End" ? choices.length - 1 : (index + (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1) + choices.length) % choices.length;
+                    choices[next].focus();
+                    choices[next].click();
+                  }}>
                     {[
                       "",
                       ...values,
@@ -294,22 +303,19 @@ export default function ConnectionFields({ form, set, request }) {
             <label>
               Parameters
               <Input
+                placeholder="key=value&key2=value2"
                 data-testid="connection-params"
                 value={c.params}
                 onChange={(e) => update("params", e.target.value)}
               />
             </label>
-            <p>
-              key=value&amp;key2=value2. URL-encode spaces and special
-              characters.
-            </p>
           </details>
         </>
       )}
       {!form.hidden && (
         <>
           <label>
-            Connection string (paste here)
+            Connection string
             <Input
               data-testid="instance-dsn"
               prefix={<AddressIcon />}

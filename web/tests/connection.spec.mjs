@@ -197,8 +197,8 @@ test("real backend tests unsaved memory then retained saved connection", async (
   );
   await page.goto(base);
   await page.getByTestId("instance-add").click();
-  const id = "preview_" + Date.now();
-  await page.getByTestId("instance-id").fill(id);
+  await expect(page.getByTestId("instance-id")).toHaveCount(0);
+  await page.getByTestId("instance-name").fill("Preview " + Date.now());
   await expect(page.getByTestId("instance-dsn")).toHaveValue(
     "sqlite://:memory:",
   );
@@ -212,7 +212,9 @@ test("real backend tests unsaved memory then retained saved connection", async (
     await request.get(base + "/api/instances", { headers })
   ).json();
   expect(after.instances.length).toBe(before.instances.length);
+  const creation = page.waitForResponse((r) => r.url().endsWith("/api/instances") && r.request().method() === "POST");
   await page.getByTestId("instance-save").click();
+  const { id } = await (await creation).json();
   const row = page.getByTestId("instance-row-" + id);
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: /Edit/ }).click();

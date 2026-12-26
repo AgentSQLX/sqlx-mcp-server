@@ -14,6 +14,7 @@ import {
   CloseCircleFilled,
   CloudServerOutlined,
   CodeOutlined,
+  CopyOutlined,
   ConsoleSqlOutlined,
   DatabaseOutlined,
   DeleteOutlined,
@@ -71,6 +72,8 @@ export const SaveIcon = decorative(SaveOutlined);
 export const TestIcon = decorative(ApiOutlined);
 export const BrowseIcon = decorative(TableOutlined);
 export const EditIcon = decorative(EditOutlined);
+export const CopyIcon = decorative(CopyOutlined);
+export const ConnectIcon = decorative(LinkOutlined);
 export const DeleteIcon = decorative(DeleteOutlined);
 export const NextIcon = decorative(RightOutlined);
 export const MoreIcon = decorative(DownOutlined);
@@ -112,11 +115,11 @@ export const AllInstancesIcon = decorative(GlobalOutlined);
 const NoInstancesIcon = decorative(WarningOutlined);
 export const ConfigIcon = decorative(CodeOutlined);
 
-// ScopeIcon is the icon for a tag from scopeTags: every instance, none, or one.
+// ScopeIcon distinguishes all instances, no instances, and a selected group.
 export function ScopeIcon({ kind }) {
   if (kind === "all") return <AllInstancesIcon />;
   if (kind === "none") return <NoInstancesIcon />;
-  return <InstanceIcon />;
+  return <GroupIcon />;
 }
 
 // The fields of a connection, as input prefixes. PasswordIcon is also the

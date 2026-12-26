@@ -7,7 +7,7 @@ import { test, expect } from "@playwright/test";
 // mocked; the page comes from the real server at BASE_URL.
 
 const refused = "dial tcp 10.0.0.9:3306: connection refused";
-const secret = "sqlmcp_" + "0a".repeat(32);
+const secret = "sp-0054v5h7pgwk0ho3uvcz0nw8v";
 // What signing in gives: a session, as the server issues them.
 const session = "sqlsess_" + "ab".repeat(32);
 const adminPassword = "correct horse battery";
@@ -362,10 +362,10 @@ test("Escape still closes a dialog while the tooltip of a button in it shows", a
   await page.getByTestId("instance-row-app").getByTestId("instance-delete").click();
   const dialog = await dialogOpen(page);
   await page.getByTestId("confirm-delete").hover();
-  await expectShown(page, "Confirm");
+  await expectShown(page, "Delete instance");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await expect(tooltip(page, "Confirm")).toBeHidden();
+  await expect(tooltip(page, "Delete instance")).toBeHidden();
 });
 
 // Whatever takes Escape for itself, as an open list or a dialog does, keeps the
@@ -465,7 +465,7 @@ test("deleting from the keyboard leaves no tooltip behind", async ({ page }) => 
   await dialogOpen(page);
   const confirm = page.getByTestId("confirm-delete");
   await tabTo(page, confirm);
-  await expectShown(page, "Confirm");
+  await expectShown(page, "Delete instance");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(row).toBeHidden();
@@ -523,13 +523,12 @@ test("connection state is an icon that says what it means", async ({ page }) => 
   const mark = (id) => row(id).getByTestId("instance-status");
   await expect(mark("app")).toHaveAccessibleName("Not tested");
   await expect(mark("ext")).toHaveAccessibleName("Available");
-  // A failure is read on the page, not found by hovering.
-  await expect(mark("down")).toContainText("Unavailable");
+  await expect(mark("down")).toHaveAccessibleName("Unavailable");
   await row("app").getByTestId("instance-test").click();
   await expect(mark("app")).toHaveAttribute("data-status", "success");
   await expect(mark("app")).toHaveAccessibleName("Connected");
   await row("down").getByTestId("instance-test").click();
-  await expect(mark("down")).toContainText(refused);
+  await expect(mark("down")).toHaveAccessibleName(refused);
 });
 
 test("list connection tests show progress, duration, retries and HTTP failures", async ({ page }) => {
@@ -548,18 +547,23 @@ test("list connection tests show progress, duration, retries and HTTP failures",
   const row = page.getByTestId("instance-row-app");
   const button = row.getByTestId("instance-test");
   const result = row.getByTestId("instance-status");
+  const initial = await button.boundingBox();
   for (let n = 1; n <= 2; n++) {
     await button.click();
-    await expect(result).toContainText("Testing…");
+    await expect(result).toHaveAccessibleName("Testing…");
     await expect(button).toBeDisabled();
     await expect(page.getByTestId("instance-row-down").getByTestId("instance-test")).toBeEnabled();
     await expect.poll(() => calls).toBe(n);
     release();
-    await expect(result).toContainText("Connected · 12 ms");
+    await expect(result).toHaveAccessibleName("Connected · 12 ms");
+    await expect(result).toHaveText("");
+    const current = await button.boundingBox();
+    expect(current.x).toBe(initial.x);
+    expect(current.y).toBe(initial.y);
     await expect(button).toBeEnabled();
   }
   await button.click();
-  await expect(result).toContainText("Test service unavailable");
+  await expect(result).toHaveAccessibleName("Test service unavailable");
   await expect(button).toBeEnabled();
 });
 
@@ -668,7 +672,7 @@ test("real PostgreSQL structure works without table SELECT permission", async ({
   const row = page.getByTestId("instance-row-meta");
   await expect(row).toBeVisible();
   await row.getByTestId("instance-test").click();
-  await expect(row.getByTestId("instance-status")).toHaveText("Connected");
+  await expect(row.getByTestId("instance-status")).toHaveAccessibleName(/^Connected · \d+ ms$/);
   await row.getByTestId("instance-browse").click();
   await page.getByTestId("table-row-items").filter({ hasText: "sales.items" }).click();
   await expect(page.getByTestId("table-columns")).toContainText("sales_id");
@@ -679,20 +683,53 @@ test("real PostgreSQL structure works without table SELECT permission", async ({
   await expect(page.getByTestId("metadata-error")).toHaveCount(0);
 });
 
-test("token rows keep their words and get icon buttons", async ({ page }) => {
+test("token rows show named permission and scope icons", async ({ page }) => {
   await open(page);
   await page.getByTestId("nav-tokens").click();
   await expectIconButton(page, page.getByTestId("token-add"), "Create token");
   const reader = page.getByTestId("token-row-reader"),
     writer = page.getByTestId("token-row-writer");
-  await expect(reader).toContainText("Read only");
-  await expect(writer).toContainText("Allow writes");
-  await expect(reader.getByTestId("token-scope")).toHaveText("All instances");
-  await expect(writer.getByTestId("token-scope")).toHaveText("app");
+  await expect(reader.getByRole("img", { name: "Read", exact: true })).toBeVisible();
+  await expect(reader.getByRole("img", { name: "Write", exact: true })).toHaveCount(0);
+  await expect(writer.getByRole("img", { name: "Read", exact: true })).toBeVisible();
+  await expect(writer.getByRole("img", { name: "Write", exact: true })).toBeVisible();
+  await expect(reader.getByTestId("token-scope")).toHaveText("");
+  await expect(reader.getByTestId("token-scope").getByRole("img")).toHaveAccessibleName("All instances");
+  await expect(writer.getByTestId("token-scope").getByRole("img")).toHaveAccessibleName("Selected instances");
+  await expectIconButton(page, reader.getByTestId("token-copy"), "Connect MCP");
+  await expectIconButton(page, reader.getByTestId("token-edit"), "Edit permissions");
   await expectIconButton(page, reader.getByTestId("token-revoke"), "Revoke");
 });
 
-test("the dialogs submit with icons and keep their explanations", async ({
+test("opaque tokens can be copied and edited while JWT permissions stay disabled", async ({ page }) => {
+  await open(page);
+  let token = { ...tokens[0], format: "opaque", editable: true, can_copy: true };
+  const jwt = { ...tokens[1], id: "jwt", name: "jwt", format: "jwt", editable: false, can_copy: false };
+  let patch;
+  await page.route("**/api/tokens", (route) => route.fulfill({ json: { tokens: [token, jwt] } }));
+  await page.route("**/api/tokens/t1/secret", (route) => route.fulfill({ json: { token: secret } }));
+  await page.route("**/api/tokens/t1", (route) => {
+    patch = route.request().postDataJSON();
+    token = { ...token, ...patch };
+    return route.fulfill({ json: token });
+  });
+  await page.getByTestId("nav-tokens").click();
+  const row = page.getByTestId("token-row-reader");
+  await row.getByTestId("token-copy").click();
+  await expect(page.getByTestId("token-secret")).toHaveText(secret);
+  await closeDialog(page);
+  await row.getByTestId("token-edit").click();
+  await expect(page.getByTestId("token-name")).toHaveValue("reader");
+  await page.getByTestId("token-allow-execute").click();
+  await page.getByTestId("token-save").click();
+  await expect(row.getByRole("img", { name: "Write", exact: true })).toBeVisible();
+  expect(patch).toEqual({ name: "reader", allow_execute: true, instances: null });
+  const immutable = page.getByTestId("token-row-jwt");
+  await expect(immutable.getByTestId("token-edit")).toBeDisabled();
+  await expect(immutable.getByTestId("token-copy")).toBeEnabled();
+});
+
+test("dialogs use named icon actions and concise confirmation", async ({
   page,
 }) => {
   await open(page);
@@ -704,9 +741,9 @@ test("the dialogs submit with icons and keep their explanations", async ({
 
   await page.getByTestId("instance-row-app").getByTestId("instance-delete").click();
   await dialogOpen(page);
-  await expect(dialog).toContainText("Delete or revoke this item?");
-  await expect(dialog).toContainText("This removes the selected item.");
-  await expectIconButton(page, page.getByTestId("confirm-delete"), "Confirm");
+  await expect(dialog).toContainText("Delete App?");
+  await expect(dialog).not.toContainText("This removes the selected item.");
+  await expectIconButton(page, page.getByTestId("confirm-delete"), "Delete instance");
   await closeDialog(page);
 
   await page.getByTestId("nav-tokens").click();
@@ -716,7 +753,11 @@ test("the dialogs submit with icons and keep their explanations", async ({
   await expectIconButton(page, page.getByTestId("token-save"), "Save");
   await page.getByTestId("token-save").click();
   await expect(page.getByTestId("token-secret")).toHaveText(secret);
-  await expect(page.getByText("Copy now. This token is shown only once.")).toBeVisible();
+  // Saving hands over to the dialog that connects the token; the one that made
+  // it is leaving, and is not the one meant.
+  await expect(page.getByRole("dialog", { name: "Create access token" })).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(page.getByText("Copy now. This token is shown only once.")).toHaveCount(0);
 });
 
 test("signing in submits with an icon", async ({ page }) => {
@@ -749,7 +790,8 @@ test("no button on any page or dialog is without a name", async ({ page }) => {
   await expect(page.getByTestId("table-row-users")).toBeVisible();
   await check("schema listing");
   await page.getByTestId("instance-add").click();
-  await expect(page.getByTestId("instance-id")).toBeVisible();
+  await expect(page.getByTestId("instance-name")).toBeVisible();
+  await expect(page.getByTestId("instance-id")).toHaveCount(0);
   await check("add instance");
   await closeDialog(page);
   await page.getByTestId("nav-tokens").click();
@@ -761,8 +803,10 @@ test("no button on any page or dialog is without a name", async ({ page }) => {
   await page.getByTestId("token-name").fill("agent");
   await page.getByTestId("token-save").click();
   await expect(page.getByTestId("token-secret")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Create access token" })).toBeHidden();
   await check("new token and its addresses");
-  // Saving closed the form; its mask is gone before the header can be used.
+  // The copy dialog stays open until dismissed.
+  await closeDialog(page);
   await expect(page.getByRole("dialog")).toBeHidden();
   await page.getByTestId("admin-change-password").click();
   await expect(page.getByTestId("admin-change-current")).toBeVisible();
@@ -804,7 +848,7 @@ test("each input of a server connection has an icon and keeps its name", async (
     ["connection-user", "Username"],
     ["connection-password", "Password"],
     ["connection-database", "Database"],
-    ["instance-dsn", "Connection string (paste here)"],
+    ["instance-dsn", "Connection string"],
   ]) {
     const input = page.getByTestId(id);
     // The words stay, and the icon in front of the input does not change what

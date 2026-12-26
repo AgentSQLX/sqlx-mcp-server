@@ -23,12 +23,15 @@ func Handler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		// Revalidate the entry HTML so it always points at the current hashed
+		// chunks; a previously cached HTML document must not pin an old build.
+		w.Header().Set("Cache-Control", "no-cache")
 		path := strings.TrimPrefix(r.URL.Path, "/")
 		if path == "" {
 			path = "index.html"
 		}
-		if _, err := fs.Stat(sub, path); err != nil {
-			if strings.Contains(path, ".") {
+		if info, err := fs.Stat(sub, path); err != nil {
+			if strings.HasPrefix(path, "assets/") || strings.Contains(path, ".") {
 				http.NotFound(w, r)
 				return
 			}
@@ -36,6 +39,10 @@ func Handler() http.Handler {
 			u := *r.URL
 			u.Path = "/"
 			r.URL = &u
+		} else if !info.IsDir() && strings.HasPrefix(path, "assets/") {
+			// Vite names build assets by content hash. Retaining these across
+			// deployments is safe and lets unchanged vendor chunks stay cached.
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		files.ServeHTTP(w, r)

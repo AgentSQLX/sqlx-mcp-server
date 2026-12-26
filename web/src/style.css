@@ -3,9 +3,39 @@ body {
   color: #17233b;
 }
 main {
-  max-width: 1120px;
   margin: auto;
   padding: 32px;
+}
+.collection-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.collection-heading h2 { margin: 0; }
+.instance-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.instance-grid > .ant-card { min-width: 0; display: flex; flex-direction: column; }
+.instance-grid .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.instance-details {
+  flex: 1;
+  margin-bottom: 20px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.instance-secondary { color: #595959; font-size: 13px; }
+.instance-status {
+  display: inline-flex;
+  width: 24px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
 }
 header {
   display: flex;
@@ -13,6 +43,28 @@ header {
   align-items: center;
   border-bottom: 1px solid #ddd;
   margin-bottom: 24px;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.collection-heading h2 { font-size: 20px; line-height: 28px; font-weight: 600; }
+.schema-objects { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.ant-card-head-title { white-space: normal !important; overflow-wrap: anywhere; }
+.ant-modal-body form > .ant-btn:last-child,
+.ant-modal-body form > .icon-button-disabled:last-child { display: block; margin: 16px 0 0 auto; }
+.token-addresses pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ant-modal-body code { overflow-wrap: anywhere; }
+.instance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+@media (pointer: coarse) {
+  .ant-btn { min-width: 44px; min-height: 44px; }
+  /* Five 44px buttons and the status icon are 264px with a 4px gap: they fit
+     the narrowest card (320px, 270px inside) on one row, the status after the
+     buttons. With 8px they are 284px and the icon would drop under them. */
+  .instance-actions { gap: 4px; }
 }
 section {
   display: grid;
@@ -59,10 +111,7 @@ pre {
   display: grid;
   grid-template-columns: repeat(3, minmax(95px, 1fr));
   gap: 8px;
-  max-width: 360px;
-}
-.database-picker {
-  max-width: calc(100vw - 48px);
+  max-width: min(360px, calc(100vw - 64px));
 }
 @media (max-width: 600px) {
   .database-picker {
@@ -90,6 +139,13 @@ pre {
   white-space: pre-wrap;
   word-break: break-all;
 }
+.token-auth {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.token-auth label { margin: 0; }
 h2 > .anticon:first-child {
   margin-right: 8px;
 }
@@ -106,6 +162,20 @@ h2 > .anticon:first-child {
 }
 .icon-default {
   color: #c27a00;
+}
+.icon-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 32px;
+  font-size: 16px;
+  vertical-align: middle;
+}
+.icon-indicator:focus-visible {
+  outline: 2px solid #1677ff;
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 .icon-writes {
   color: #d46b08;
@@ -135,10 +205,6 @@ h2 > .anticon:first-child {
 }
 .icon-button-disabled > .ant-btn {
   pointer-events: none;
-}
-.instance-failure {
-  max-width: 100%;
-  overflow-wrap: anywhere;
 }
 .admin-field label {
   margin-bottom: 4px;

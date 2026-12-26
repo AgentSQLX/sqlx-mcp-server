@@ -35,5 +35,5 @@ export function scopeTags(token) {
   const ids = token.instances ?? [];
   if (ids.length === 0)
     return [{ kind: "none", label: "No instances", warning: true }];
-  return ids.map((id) => ({ kind: "instance", label: id, warning: false }));
+  return [{ kind: "instance", label: "Selected instances", warning: false }];
 }

@@ -1,32 +1,21 @@
 import { ChangePasswordDialog, SignInDialog } from "./AdminDialogs.jsx";
-import ConnectionFields from "./ConnectionFields.jsx";
-import TokenAddresses from "./TokenAddresses.jsx";
 import IconButton from "./IconButton.jsx";
 import {
   AddIcon,
   BrandIcon,
-  BrowseIcon,
-  DefaultIcon,
+  ConnectIcon,
   DeleteIcon,
   EditIcon,
   InstanceIcon,
-  IsDefaultIcon,
-  NextIcon,
-  ObjectIcon,
   PasswordIcon,
-  ReadOnlyIcon,
   SaveIcon,
-  ScopeIcon,
   SignInIcon,
   SignOutIcon,
-  StatusIcon,
-  TestIcon,
   TokenIcon,
-  WritesIcon,
   withIcon,
 } from "./icons.jsx";
-import { metadataName, statusView } from "./presentation.mjs";
-import { addressIds, scopeRequest, scopeTags } from "./tokenScope.mjs";
+import { metadataName } from "./presentation.mjs";
+import { addressIds, scopeRequest } from "./tokenScope.mjs";
 import {
   AuthRequired,
   SignedOut,
@@ -41,24 +30,27 @@ import {
   newInstance,
   saveRequest,
 } from "./connection.mjs";
-import React, { useState as S, useEffect, useRef } from "react";
+import React, { useState as S, useEffect, useRef, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Button,
   Input,
   Modal,
   Radio,
   Select,
   Switch,
-  Card,
   Space,
+  Spin,
   Alert,
   Typography,
-  Tag,
-  Tooltip,
 } from "antd";
 import "antd/dist/reset.css";
 import "./style.css";
+const InstancesPage = lazy(() => import("./InstancesPage.jsx"));
+const TokensPage = lazy(() => import("./TokensPage.jsx"));
+const ConnectionFields = lazy(() => import("./ConnectionFields.jsx"));
+const TokenAddresses = lazy(() => import("./TokenAddresses.jsx"));
+const loadingForm = <div role="status" aria-label="Loading form"><Spin size="small" /></div>;
+
 // The session that signing in gave stays in this browser until sign-out;
 // the password itself is never kept. Reading localStorage can throw when site
 // data is blocked; the store then keeps the session in memory.
@@ -70,31 +62,6 @@ try {
 }
 const tokenStore = storageTokenStore(browserStorage);
 const browserFetch = (url, init) => window.fetch(url, init);
-// InstanceStatus shows whether an instance could be reached as an icon, whose
-// name opens on hover. A failure also says why beside its icon: the reason
-// has to be readable at once, not found by hovering. data-status is "success"
-// only for a test just run from this page that passed.
-function InstanceStatus({ instance, tested }) {
-  const { kind, label } = statusView(instance, tested);
-  const marks = {
-    "data-testid": "instance-status",
-    "data-status": tested?.pending ? "pending" : tested?.ok ? "success" : "unknown",
-    "aria-label": label,
-  };
-  if (tested || kind === "error")
-    return (
-      <span className="instance-failure" role="status" aria-live="polite" {...marks}>
-        <StatusIcon kind={kind} /> {label}
-      </span>
-    );
-  return (
-    <Tooltip title={label}>
-      <span role="img" aria-label={label} {...marks}>
-        <StatusIcon kind={kind} />
-      </span>
-    </Tooltip>
-  );
-}
 function App() {
   // login holds the open sign-in prompt: why it is shown and how to answer it.
   // admin is what the server says about its admin password, once this page is
@@ -134,6 +101,9 @@ function App() {
     if (adminTurn.current === turn) setAdmin(status);
   }
   const savingRef = useRef(false);
+  const deletingRef = useRef(false);
+  const [deleting, setDeleting] = S(false);
+  const copyTurn = useRef(0);
   const [saving, savingState] = S(false);
   const metadataTurn = useRef(0);
   const [metadata, setMetadata] = S({ loading: false, error: "" });
@@ -206,6 +176,7 @@ function App() {
   // signOut forgets the session and everything loaded with it. Replies to
   // requests still in flight are dropped, so nothing comes back on screen.
   function signOut() {
+    copyTurn.current++;
     cancelEditLoad();
     forgetToken();
     adminTurn.current++;
@@ -260,6 +231,7 @@ function App() {
   }
   useEffect(() => {
     const back = () => {
+      copyTurn.current++;
       cancelEditLoad();
       V(location.pathname === "/tokens" ? "tokens" : "instances");
       B(null);
@@ -273,6 +245,7 @@ function App() {
     return () => window.removeEventListener("popstate", back);
   }, []);
   function nav(v) {
+    copyTurn.current++;
     cancelEditLoad();
     V(v);
     B(null);
@@ -327,7 +300,6 @@ function App() {
           <Typography.Title level={2}>
             {withIcon(<BrandIcon />, "SQLX")}
           </Typography.Title>
-          <p>Connections and schema</p>
         </div>
         <Space>
           <IconButton
@@ -364,7 +336,7 @@ function App() {
           />
         </Space>
       </header>
-      {error && (
+      {error && !form && (
         <Alert
           type="error"
           showIcon
@@ -389,212 +361,42 @@ function App() {
           type="success"
           showIcon
           data-testid="admin-password-changed"
-          message="Password changed. Every other session was signed out."
+          message="Password changed"
           closable
           onClose={() => setChanged(false)}
         />
       )}
-      {view === "instances" ? (
-        <>
-          <h2>{withIcon(<InstanceIcon />, "Instances")}</h2>
-          <IconButton
-            type="primary"
-            data-testid="instance-add"
-            label="Add instance"
-            icon={<AddIcon />}
-            onClick={() => {
-              cancelEditLoad();
-              F(newInstance());
-            }}
+      <Suspense fallback={<div role="status" aria-label="Loading page"><Spin /></div>}>
+        {view === "instances" ? (
+          <InstancesPage instances={instances} def={def} status={status} browse={browse} objects={objects} cursor={cursor} metadata={metadata} columns={columns}
+            onAdd={() => { cancelEditLoad(); F(newInstance()); }}
+            onDefault={(i) => run(async () => { await api("/settings/default", "PUT", { instance: i.id }); await load(); })}
+            onTest={(i) => run(() => testInstance(i))}
+            onBrowse={(id) => run(() => listing(id))}
+            onEdit={(i) => run(() => openEdit(i))}
+            onDelete={(i) => { cancelEditLoad(); X({ path: "/instances/" + encodeURIComponent(i.id), instance: true, name: i.name || i.id }); }}
+            onDescribe={(o) => run(() => describeObject(o))}
+            onNext={() => run(() => listing(browse.id, cursor, browse.group))}
           />
-          <section>
-            {instances.map((i) => (
-              <Card
-                key={i.id}
-                data-testid={"instance-row-" + i.id}
-                title={i.name || i.id}
-              >
-                <p>
-                  {i.id} · {i.memo}
-                </p>
-                <Space wrap>
-                  <InstanceStatus instance={i} tested={status[i.id]} />
-                  <span
-                    data-testid="instance-default-state"
-                    data-default={String(def === i.id)}
-                  >
-                    <IconButton
-                      data-testid="instance-default"
-                      label={def === i.id ? "Default instance" : "Set default"}
-                      icon={def === i.id ? <IsDefaultIcon /> : <DefaultIcon />}
-                      onClick={() =>
-                        run(async () => {
-                          await api("/settings/default", "PUT", {
-                            instance: i.id,
-                          });
-                          await load();
-                        })
-                      }
-                    />
-                  </span>
-                  <IconButton
-                    data-testid="instance-test"
-                    label="Test connection"
-                    icon={<TestIcon />}
-                    loading={!!status[i.id]?.pending}
-                    disabled={!!status[i.id]?.pending}
-                    onClick={() => run(() => testInstance(i))}
-                  />
-                  <IconButton
-                    data-testid="instance-browse"
-                    label="Browse schema"
-                    icon={<BrowseIcon />}
-                    onClick={() => run(() => listing(i.id))}
-                  />
-                  <IconButton
-                    data-testid="instance-edit"
-                    label="Edit"
-                    icon={<EditIcon />}
-                    disabled={i.source && i.source !== "managed"}
-                    onClick={() => run(() => openEdit(i))}
-                  />
-                  <IconButton
-                    danger
-                    data-testid="instance-delete"
-                    label="Delete"
-                    icon={<DeleteIcon />}
-                    disabled={i.source && i.source !== "managed"}
-                    onClick={() => {
-                      cancelEditLoad();
-                      X({ path: "/instances/" + i.id, instance: true });
-                    }}
-                  />
-                </Space>
-              </Card>
-            ))}
-          </section>
-          {browse && (
-            <Card title={withIcon(<BrowseIcon />, "Tables and views")}>
-              {objects.map((o, n) => (
-                <Button
-                  key={n}
-                  data-testid={"table-row-" + o.name}
-                  icon={<ObjectIcon kind={o.kind} type={o.type} />}
-                  onClick={() => run(() => describeObject(o))}
-                >
-                  {o.kind === "table_group"
-                    ? o.prefix + " (possible shards: " + o.member_count + ")"
-                    : o.schema
-                      ? `${o.schema}.${o.name}`
-                      : o.name}
-                </Button>
-              ))}
-              {cursor && (
-                <IconButton
-                  data-testid="table-next"
-                  label="Next page"
-                  icon={<NextIcon />}
-                  onClick={() =>
-                    run(() => listing(browse.id, cursor, browse.group))
-                  }
-                />
-              )}
-              {metadata.loading && (
-                <p data-testid="metadata-progress" role="status">Loading metadata…</p>
-              )}
-              {metadata.error && (
-                <Alert data-testid="metadata-error" type="error" showIcon message={metadata.error} />
-              )}
-              {columns && (
-                <pre data-testid="table-columns">
-                  {JSON.stringify(columns, null, 2)}
-                </pre>
-              )}
-            </Card>
-          )}
-        </>
-      ) : (
-        <>
-          <h2>{withIcon(<TokenIcon />, "Access tokens")}</h2>
-          <p>Database account permissions govern access.</p>
-          <IconButton
-            data-testid="token-add"
-            type="primary"
-            label="Create token"
-            icon={<AddIcon />}
-            onClick={() => {
-              Q(null);
-              F({
-                kind: "token",
-                name: "",
-                allow_execute: false,
-                all_instances: true,
-                instances: [],
-              });
-            }}
+        ) : (
+          <TokensPage tokens={tokens}
+            onAdd={() => { Q(null); F({ kind: "token", name: "", allow_execute: false, all_instances: true, instances: [] }); }}
+            onConnect={(t) => run(async () => {
+              const turn = ++copyTurn.current;
+              if (t.can_copy === false) { Q({ ...t, token: "" }); return; }
+              const secret = await api("/tokens/" + encodeURIComponent(t.id) + "/secret");
+              if (turn === copyTurn.current) Q({ ...t, ...secret });
+            })}
+            onEdit={(t) => F({ ...t, kind: "token", edit: true })}
+            onRevoke={(t) => X({ path: "/tokens/" + encodeURIComponent(t.id), name: t.name })}
           />
-          {issued && (
-            <Alert
-              type="warning"
-              showIcon
-              message="Copy now. This token is shown only once."
-              description={
-                <>
-                  <Typography.Text copyable={{ text: issued.token }}>
-                    <code data-testid="token-secret">{issued.token}</code>
-                  </Typography.Text>
-                  <TokenAddresses
-                    token={issued.token}
-                    all={issued.all_instances !== false}
-                    ids={addressIds(
-                      issued,
-                      instances.map((i) => i.id),
-                    )}
-                  />
-                </>
-              }
-            />
-          )}
-          <section>
-            {tokens.map((t) => (
-              <Card
-                key={t.id}
-                data-testid={"token-row-" + t.name}
-                title={t.name}
-              >
-                <Tag
-                  icon={t.allow_execute ? <WritesIcon /> : <ReadOnlyIcon />}
-                >
-                  {t.allow_execute ? "Allow writes" : "Read only"}
-                </Tag>
-                <span data-testid="token-scope">
-                  {scopeTags(t).map(({ kind, label, warning }) => (
-                    <Tag
-                      key={label}
-                      color={warning ? "warning" : "blue"}
-                      icon={<ScopeIcon kind={kind} />}
-                    >
-                      {label}
-                    </Tag>
-                  ))}
-                </span>
-                <IconButton
-                  danger
-                  data-testid="token-revoke"
-                  label="Revoke"
-                  icon={<DeleteIcon />}
-                  onClick={() => X({ path: "/tokens/" + t.id })}
-                />
-              </Card>
-            ))}
-          </section>
-        </>
-      )}
+        )}
+      </Suspense>
       <Modal
         open={!!form}
         title={
           form?.kind === "token"
-            ? withIcon(<TokenIcon />, "Create access token")
+            ? withIcon(<TokenIcon />, form.edit ? "Edit access token" : "Create access token")
             : form?.edit
               ? withIcon(<EditIcon />, "Edit instance")
               : withIcon(<AddIcon />, "Add instance")
@@ -613,15 +415,16 @@ function App() {
               savingState(true);
               run(async () => {
                 if (form.kind === "token") {
-                  const r = await api("/tokens", "POST", {
+                  const r = await api(form.edit ? "/tokens/" + encodeURIComponent(form.id) : "/tokens", form.edit ? "PATCH" : "POST", {
                     name: form.name,
                     allow_execute: form.allow_execute,
-                    ...scopeRequest({
+                    ...(form.edit && !form.all_instances && form.instances.length === 0 ? { instances: [] } : scopeRequest({
                       all: form.all_instances,
                       ids: form.instances,
-                    }),
+                    })),
+                    ...(form.edit && form.all_instances ? { instances: null } : {}),
                   });
-                  Q(r);
+                  if (!form.edit) Q(r);
                 } else {
                   const { path, method, body } = saveRequest(form);
                   await api(path, method, body);
@@ -641,18 +444,6 @@ function App() {
               });
             }}
           >
-            {form.kind === "instance" && (
-              <label>
-                ID
-                <Input
-                  required
-                  disabled={form.edit}
-                  data-testid="instance-id"
-                  value={form.id}
-                  onChange={(e) => F({ ...form, id: e.target.value })}
-                />
-              </label>
-            )}
             <label>
               {form.kind === "instance" ? "Instance name" : "Token name"}
               <Input
@@ -665,7 +456,7 @@ function App() {
             </label>
             {form.kind === "instance" ? (
               <>
-                <ConnectionFields form={form} set={F} request={request} />
+                <Suspense fallback={loadingForm}><ConnectionFields form={form} set={F} request={request} /></Suspense>
                 <label>
                   Notes
                   <Input
@@ -694,11 +485,11 @@ function App() {
                   options={[
                     {
                       value: "all",
-                      label: "Every instance, including ones added later",
+                      label: "All instances",
                     },
                     {
                       value: "some",
-                      label: "Only the instances chosen here",
+                      label: "Selected instances",
                       disabled: instances.length === 0,
                     },
                   ]}
@@ -714,7 +505,7 @@ function App() {
                       onChange={(ids) => F({ ...form, instances: ids })}
                       options={instances.map((i) => ({
                         value: i.id,
-                        label: i.id,
+                        label: i.name || i.id,
                       }))}
                     />
                   </label>
@@ -738,16 +529,54 @@ function App() {
         )}
       </Modal>
       <Modal
+        open={!!issued}
+        title={withIcon(<ConnectIcon />, `Connect MCP${issued?.name ? " · " + issued.name : ""}`)}
+        onCancel={() => { copyTurn.current++; Q(null); }}
+        footer={null}
+        destroyOnHidden
+      >
+        {issued && <>
+        {issued.can_copy === false && <label>
+          Original token
+          <Input.Password
+            aria-label="Original token"
+            aria-describedby="token-original-help"
+            autoComplete="off"
+            data-testid="token-original-input"
+            value={issued.token}
+            onChange={(event) => Q({ ...issued, token: event.target.value })}
+          />
+          <Typography.Text id="token-original-help" type="secondary">Only its hash was stored. Paste the original token.</Typography.Text>
+        </label>}
+        {issued.token && <>
+        {issued.can_copy !== false && <Typography.Paragraph copyable={{ text: issued.token }}>
+          <code data-testid="token-secret">{issued.token}</code>
+        </Typography.Paragraph>}
+        <Suspense fallback={loadingForm}><TokenAddresses
+          key={issued.id}
+          token={issued.token}
+          all={issued.all_instances !== false}
+          ids={addressIds(issued, instances.map((i) => i.id))}
+          instances={instances}
+        /></Suspense></>}
+        </>}
+      </Modal>
+      <Modal
         open={!!del}
-        title={withIcon(<DeleteIcon />, "Delete or revoke this item?")}
-        onCancel={() => X(null)}
+        title={withIcon(<DeleteIcon />, `${del?.instance ? "Delete" : "Revoke"} ${del?.name || ""}?`)}
+        onCancel={() => { if (!deletingRef.current) X(null); }}
         footer={
           <IconButton
             danger
             data-testid="confirm-delete"
-            label="Confirm"
+            label={del?.instance ? "Delete instance" : "Revoke token"}
             icon={<DeleteIcon />}
-            onClick={() =>
+            loading={deleting}
+            disabled={deleting}
+            onClick={() => {
+              if (deletingRef.current) return;
+              deletingRef.current = true;
+              setDeleting(true);
               run(async () => {
                 await api(del.path, "DELETE");
                 if (del.instance) discardTest(del.path.split("/").pop());
@@ -756,16 +585,17 @@ function App() {
                 clearMetadata();
                 B(null);
                 await load();
-              })
-            }
+              }).finally(() => {
+                deletingRef.current = false;
+                setDeleting(false);
+              });
+            }}
           />
         }
       >
-        This removes the selected item.
         {del?.instance && (
           <p data-testid="delete-instance-tokens">
-            Tokens limited to this instance lose it for good: an instance added
-            later under the same ID is not theirs.
+            This also removes its token grants.
           </p>
         )}
       </Modal>

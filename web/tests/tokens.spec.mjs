@@ -18,7 +18,7 @@ const mcpHeaders = {
   Accept: "application/json, text/event-stream",
   "Content-Type": "application/json",
 };
-const secret = "sqlmcp_" + "0a".repeat(32);
+const secret = "sp-0054v5h7pgwk0ho3uvcz0nw8v";
 
 // mockApi answers /api as the server would, with the given instances and
 // tokens, and returns the bodies of the tokens created. A created token
@@ -34,7 +34,7 @@ async function mockApi(page, { instances, tokens = [] }) {
       data = {
         instances: instances.map((id) => ({
           id,
-          name: id,
+          name: "Database " + id,
           memo: "",
           source: "managed",
         })),
@@ -76,6 +76,11 @@ function rpcReply(text) {
   return JSON.parse(data ? data.slice("data:".length) : text);
 }
 
+// Ant Design's virtual list puts role=option on hidden accessibility nodes.
+// Click the rendered row of the open dropdown instead.
+const options = (page) => page.locator(".ant-select-dropdown:visible .ant-select-item-option");
+const option = (page, name) => options(page).getByText(name, { exact: true });
+
 // Creating a token shows the addresses that carry it, for every instance the
 // API lists, as text and on the clipboard. Only /api is mocked; the page comes
 // from the real server at BASE_URL.
@@ -98,19 +103,11 @@ test("a new token comes with ready-to-paste MCP addresses", async ({
   expect(created).toEqual([{ name: "agent", allow_execute: false }]);
 
   const base = `${origin}/t/${secret}`;
-  const url = (row) => t(row).getByTestId("token-address-url");
-  await expect(t("token-address-gateway")).toContainText("All instances");
-  await expect(url("token-address-gateway")).toHaveText(`${base}/mcp`);
-  await expect(url("token-address-db-app")).toHaveText(`${base}/db/app/mcp`);
-  await expect(url("token-address-db-reporting")).toHaveText(
-    `${base}/db/reporting/mcp`,
-  );
-  expect(JSON.parse(await t("token-client-config").innerText())).toEqual({
-    mcpServers: {
-      "sql-app": { type: "http", url: `${base}/db/app/mcp` },
-      "sql-reporting": { type: "http", url: `${base}/db/reporting/mcp` },
-    },
-  });
+  await expect(t("token-address-instance")).toContainText("All instances");
+  await expect(t("token-client-config")).toHaveText(`${base}/mcp`);
+  await t("token-address-instance").click();
+  await option(page, "Database app").click();
+  await expect(t("token-client-config")).toHaveText(`${base}/db/app/mcp`);
 
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
   await t("token-secret")
@@ -118,21 +115,86 @@ test("a new token comes with ready-to-paste MCP addresses", async ({
     .locator(".ant-typography-copy")
     .click();
   await expect.poll(clipboard).toBe(secret);
-  await t("token-address-db-app").locator(".ant-typography-copy").click();
+  await t("token-client-config-copy").locator(".ant-typography-copy").click();
   await expect.poll(clipboard).toBe(`${base}/db/app/mcp`);
 
-  await t("token-addresses-sse").click();
-  await expect(url("token-address-gateway")).toHaveText(`${base}/sse`);
-  await expect(url("token-address-db-app")).toHaveText(`${base}/db/app/sse`);
-  expect(
-    JSON.parse(await t("token-client-config").innerText()).mcpServers[
-      "sql-app"
-    ],
-  ).toEqual({ type: "sse", url: `${base}/db/app/sse` });
-  await t("token-client-config-copy").locator(".ant-typography-copy").click();
-  await expect
-    .poll(async () => JSON.parse(await clipboard()).mcpServers["sql-reporting"])
-    .toEqual({ type: "sse", url: `${base}/db/reporting/sse` });
+  const include = page.getByRole("checkbox", { name: "Include token" });
+  const config = t("token-client-config");
+  const copyConfig = async () => {
+    const text = (await config.textContent()).trimEnd();
+    await t("token-client-config-copy").locator(".ant-typography-copy").click();
+    await expect.poll(async () => (await clipboard()).trimEnd()).toBe(text);
+    return text;
+  };
+  const select = async (id, label) => {
+    await t(id).click();
+    await option(page, label).click();
+  };
+  await expect(include).toHaveCount(0);
+  const warning = t("token-addresses").getByText("Includes token", { exact: true });
+  await expect(warning).toBeVisible();
+  expect(await warning.evaluate((el) => el.getClientRects().length)).toBe(1);
+  await select("token-addresses-transport", "SSE (legacy)");
+  await expect(config).toHaveText(`${base}/db/app/sse`);
+  await select("token-client-format", "JSON");
+  await expect(include).not.toBeChecked();
+  const desktop = JSON.parse(await copyConfig()).mcpServers.sql;
+  expect(desktop.command).toBe("npx");
+  expect(desktop.args).toContain(`${origin}/db/app/sse`);
+  expect(desktop.args).toContain("sse-only");
+  expect(desktop.args).toContain("Authorization:${SQL_MCP_AUTH_HEADER}");
+  expect(desktop.env).toBeUndefined();
+  await expect(config).not.toContainText(secret);
+  await include.check();
+  const inline = JSON.parse(await copyConfig()).mcpServers.sql;
+  expect(inline.args).toEqual(desktop.args);
+  expect(inline.env.SQL_MCP_AUTH_HEADER).toBe(`Bearer ${secret}`);
+
+  await select("token-client-format", "TOML");
+  await expect(include).not.toBeChecked();
+  await expect(config).toContainText('env_vars = ["SQL_MCP_AUTH_HEADER"]');
+  await expect(config).not.toContainText(secret);
+  await select("token-addresses-transport", "HTTP");
+  const toml = await copyConfig();
+  expect(toml).toContain('[mcp_servers."sql"]');
+  expect(toml).toContain(`url = "${origin}/db/app/mcp"`);
+  expect(toml).toContain('bearer_token_env_var = "SQL_MCP_AUTH_TOKEN"');
+  expect(toml).not.toContain(secret);
+  await include.check();
+  expect(await copyConfig()).toContain(`Authorization = "Bearer ${secret}"`);
+  await include.uncheck();
+  expect(await copyConfig()).toBe(toml);
+  await select("token-client-format", "URL");
+  await expect(include).toHaveCount(0);
+  await expect(config).toHaveText(`${base}/db/app/mcp`);
+});
+
+test("legacy keys stay local and including a key is opt-in on each open", async ({ page }) => {
+  const requests = [];
+  page.on("request", (r) => requests.push(r.url() + (r.postData() || "")));
+  await mockApi(page, { instances: ["app"], tokens: [{ id: "old", name: "Old", can_copy: false }] });
+  const t = (id) => page.getByTestId(id);
+  await page.goto(process.env.BASE_URL + "/tokens");
+  const open = async () => {
+    await t("token-row-Old").getByTestId("token-copy").click();
+    await expect(t("token-client-config")).toHaveCount(0);
+    await t("token-original-input").fill(secret);
+    await t("token-client-format").click();
+    await option(page, "JSON").click();
+    await expect(t("token-client-config")).not.toContainText(secret);
+  };
+  await open();
+  const include = page.getByRole("checkbox", { name: "Include token" });
+  await include.check();
+  await expect(t("token-client-config")).toContainText(`Bearer ${secret}`);
+  await t("token-original-input").fill("invalid value");
+  await expect(page.getByRole("alert")).toContainText("Invalid Bearer token");
+  await expect(t("token-client-config-copy")).toHaveCount(0);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await open();
+  await expect(include).not.toBeChecked();
+  expect(requests.some((r) => r.includes(secret) || r.includes("/old/secret"))).toBe(false);
 });
 
 // A token can be limited to chosen instances. The list shows what each token
@@ -171,14 +233,14 @@ test("a token limited to chosen instances gets their addresses alone", async ({
 
   await page.goto(process.env.BASE_URL);
   await t("nav-tokens").click();
-  const scope = (name) => t("token-row-" + name).getByTestId("token-scope");
-  await expect(scope("reports")).toHaveText("reporting");
-  await expect(scope("wide")).toHaveText("All instances");
-  await expect(scope("orphan")).toHaveText("No instances");
+  const scope = (name) => t("token-row-" + name).getByTestId("token-scope").getByRole("img");
+  await expect(scope("reports")).toHaveAccessibleName("Selected instances");
+  await expect(scope("wide")).toHaveAccessibleName("All instances");
+  await expect(scope("orphan")).toHaveAccessibleName("No instances");
 
   await t("token-add").click();
   await t("token-name").fill("agent");
-  await page.getByText("Only the instances chosen here").click();
+  await page.getByRole("radio", { name: "Selected instances", exact: true }).check();
   // Without an instance, nothing is sent.
   await t("token-save").click();
   await expect(
@@ -187,10 +249,7 @@ test("a token limited to chosen instances gets their addresses alone", async ({
   expect(created).toEqual([]);
 
   await t("token-instances").locator(".ant-select-selector").click();
-  await page
-    .locator(".ant-select-item-option")
-    .filter({ hasText: "reporting" })
-    .click();
+  await option(page, "Database reporting").click();
   // Closing the list leaves the save button clear.
   await t("token-name").click();
   await t("token-save").click();
@@ -200,18 +259,12 @@ test("a token limited to chosen instances gets their addresses alone", async ({
   ]);
 
   const base = `${origin}/t/${secret}`;
-  await expect(t("token-address-gateway")).toContainText(
-    "Every instance it reaches",
-  );
-  await expect(
-    t("token-address-db-reporting").getByTestId("token-address-url"),
-  ).toHaveText(`${base}/db/reporting/mcp`);
-  await expect(t("token-address-db-app")).toHaveCount(0);
-  expect(JSON.parse(await t("token-client-config").innerText())).toEqual({
-    mcpServers: {
-      "sql-reporting": { type: "http", url: `${base}/db/reporting/mcp` },
-    },
-  });
+  await expect(t("token-address-instance")).toContainText("Selected instances");
+  await expect(t("token-client-config")).toHaveText(`${base}/mcp`);
+  await t("token-address-instance").click();
+  await expect(options(page)).toHaveText(["Selected instances", "Database reporting"]);
+  await option(page, "Database reporting").click();
+  await expect(t("token-client-config")).toHaveText(`${base}/db/reporting/mcp`);
 });
 
 // Against the real server: the address shown for a new token answers MCP
@@ -234,9 +287,7 @@ test("real backend serves a shown address until the token is revoked", async ({
   await t("token-name").fill(name);
   await t("token-save").click();
   const secret = (await t("token-secret").innerText()).trim();
-  const gateway = await t("token-address-gateway")
-    .getByTestId("token-address-url")
-    .innerText();
+  const gateway = await t("token-client-config").innerText();
   expect(gateway).toBe(`${new URL(base).origin}/t/${secret}/mcp`);
 
   const answer = await request.post(gateway, {
@@ -245,6 +296,14 @@ test("real backend serves a shown address until the token is revoked", async ({
   });
   expect(answer.status()).toBe(200);
   expect(await answer.text()).toContain("serverInfo");
+
+  const setup = page.getByRole("dialog", { name: `Connect MCP · ${name}`, exact: true });
+  await setup.getByRole("button", { name: "Close", exact: true }).click();
+  await page.reload();
+  await t("token-row-" + name).getByTestId("token-copy").click();
+  await expect(t("token-secret")).toHaveText(secret);
+  await expect(t("token-client-config")).toHaveText(gateway);
+  await setup.getByRole("button", { name: "Close", exact: true }).click();
 
   await t("token-row-" + name)
     .getByTestId("token-revoke")
@@ -276,7 +335,7 @@ test("real backend keeps a token to the instances chosen for it", async ({
   for (const id of [kept, other]) {
     const made = await request.post(`${base}/api/instances`, {
       headers: admin,
-      data: { id, dsn: `sqlite://${join(dir, id + ".db")}` },
+      data: { id, name: "Database " + id, dsn: `sqlite://${join(dir, id + ".db")}` },
     });
     expect(made.status()).toBe(201);
   }
@@ -290,23 +349,20 @@ test("real backend keeps a token to the instances chosen for it", async ({
     await t("nav-tokens").click();
     await t("token-add").click();
     await t("token-name").fill(name);
-    await page.getByText("Only the instances chosen here").click();
+    await page.getByRole("radio", { name: "Selected instances", exact: true }).check();
     await t("token-instances").locator(".ant-select-selector").click();
-    await page
-      .locator(".ant-select-item-option")
-      .filter({ hasText: kept })
-      .click();
+    await option(page, "Database " + kept).click();
     await t("token-name").click();
     await t("token-save").click();
     const secret = (await t("token-secret").innerText()).trim();
-    await expect(t("token-address-db-" + other)).toHaveCount(0);
-    await expect(t("token-row-" + name).getByTestId("token-scope")).toHaveText(
-      kept,
+    await expect(t("token-row-" + name).getByTestId("token-scope").getByRole("img")).toHaveAccessibleName(
+      "Selected instances",
     );
 
-    const gateway = await t("token-address-gateway")
-      .getByTestId("token-address-url")
-      .innerText();
+    const gateway = await t("token-client-config").innerText();
+    await t("token-address-instance").click();
+    await expect(options(page)).toHaveText(["Selected instances", "Database " + kept]);
+    await option(page, "Database " + kept).click();
     const opened = await request.post(gateway, {
       headers: mcpHeaders,
       data: initialize,

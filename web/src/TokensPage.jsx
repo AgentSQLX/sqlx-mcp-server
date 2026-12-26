@@ -67,4 +67,3 @@ export default function TokensPage({ tokens, onAdd, onConnect, onEdit, onRevoke 
         </>
   );
 }
-

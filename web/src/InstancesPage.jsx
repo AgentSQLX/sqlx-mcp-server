@@ -142,4 +142,3 @@ export default function InstancesPage({ instances, def, status, browse, objects,
         </>
   );
 }
-

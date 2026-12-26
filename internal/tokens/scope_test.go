@@ -102,6 +102,36 @@ func TestScopedTokenStillNeedsAllowExecute(t *testing.T) {
 	}
 }
 
+func TestAuthorizationUsesOnePermissionSnapshot(t *testing.T) {
+	m := openScopedManager(t, "app", "reports")
+	rec, secret := mustCreateScoped(t, m, "agent", true, []string{"app"})
+	// Queue edits and authorization on one connection. A read that releases
+	// it between the permission flag and the grants can see two versions.
+	m.store.db.SetMaxOpenConns(1)
+	write, read := true, false
+	edits := []patchRequest{
+		{AllowExecute: &read, Instances: json.RawMessage(`["reports"]`)},
+		{AllowExecute: &write, Instances: json.RawMessage(`["app"]`)},
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := range 64 {
+			if _, found, err := m.updateToken(t.Context(), rec.ID, edits[i%2]); err != nil || !found {
+				t.Errorf("update: found=%v, err=%v", found, err)
+				return
+			}
+		}
+	})
+	for range 128 {
+		// Neither committed policy permits writes to reports.
+		if err := m.Authorize(secret, "reports", "execute"); !errors.Is(err, ErrForbidden) {
+			t.Errorf("execute on reports = %v, want ErrForbidden", err)
+			break
+		}
+	}
+	wg.Wait()
+}
+
 func TestTokenForAllInstancesReachesInstancesAddedLater(t *testing.T) {
 	manager := openScopedManager(t, "app")
 	rec, secret := mustCreateScoped(t, manager, "all", false, nil)

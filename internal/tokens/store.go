@@ -229,9 +229,17 @@ func (s *store) authRequired(ctx context.Context) (bool, error) {
 
 // lookup returns the token whose digest is tokenHash, with its instances.
 func (s *store) lookup(ctx context.Context, tokenHash string) (record, bool, error) {
+	// An edit can replace both the execute flag and the instance grants.
+	// Read them in the same snapshot, as list does.
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return record{}, false, fmt.Errorf("tokens: begin lookup: %w", err)
+	}
+	defer tx.Rollback()
+
 	rec := record{}
 	var allowExecute, allInstances int
-	err := s.db.QueryRowContext(ctx, `
+	err = tx.QueryRowContext(ctx, `
 		SELECT id, name, allow_execute, all_instances, created_at FROM tokens WHERE token_hash = ?`,
 		tokenHash).Scan(&rec.ID, &rec.Name, &allowExecute, &allInstances, &rec.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -246,7 +254,7 @@ func (s *store) lookup(ctx context.Context, tokenHash string) (record, bool, err
 	if rec.AllInstances {
 		return rec, true, nil
 	}
-	scopes, err := readInstances(ctx, s.db, rec.ID)
+	scopes, err := readInstances(ctx, tx, rec.ID)
 	if err != nil {
 		return record{}, false, err
 	}
@@ -257,19 +265,14 @@ func (s *store) lookup(ctx context.Context, tokenHash string) (record, bool, err
 	return rec, true, nil
 }
 
-// queryer is a *sql.DB or a *sql.Tx.
-type queryer interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-}
-
-// readInstances returns the instance IDs granted to each limited token,
-// sorted; with a tokenID, only to that token.
-func readInstances(ctx context.Context, q queryer, tokenID string) (map[string][]string, error) {
+// readInstances reads sorted instance IDs in the transaction that read the
+// token flags. With a tokenID, it only reads grants for that token.
+func readInstances(ctx context.Context, tx *sql.Tx, tokenID string) (map[string][]string, error) {
 	query, args := `SELECT token_id, instance_id FROM token_instances ORDER BY token_id, instance_id`, []any{}
 	if tokenID != "" {
 		query, args = `SELECT token_id, instance_id FROM token_instances WHERE token_id = ? ORDER BY instance_id`, []any{tokenID}
 	}
-	rows, err := q.QueryContext(ctx, query, args...)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("tokens: read token instances: %w", err)
 	}

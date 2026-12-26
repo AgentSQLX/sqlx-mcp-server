@@ -96,7 +96,9 @@ AES-GCM encrypted in `tokens.sqlite` with an owner-only `tokens.key`; back up bo
 Older hash-only tokens return 409 when copied and need replacement for this action.
 Token lists return no secret. Opaque token permissions can be changed with
 `PATCH /api/tokens/{id}`: omitted fields remain unchanged, `instances: null`
-means all instances and `instances: []` means none.
+means all instances and `instances: []` means none. Each authorization check
+reads the execute permission and instance grants from the same snapshot, so a
+concurrent edit takes effect as a whole.
 
 ### Connect MCP
 

@@ -118,25 +118,83 @@ test("a new token comes with ready-to-paste MCP addresses", async ({
   await t("token-client-config-copy").locator(".ant-typography-copy").click();
   await expect.poll(clipboard).toBe(`${base}/db/app/mcp`);
 
-  await t("token-addresses-transport").click();
-  await option(page, "SSE").click();
-  await expect(t("token-client-config")).toHaveText(`${base}/db/app/sse`);
-  await t("token-client-format").click();
-  await option(page, "Claude Desktop").click();
-  const desktop = JSON.parse(await t("token-client-config").innerText());
-  expect(desktop.mcpServers.sql.command).toBe("npx");
-  expect(desktop.mcpServers.sql.args).toContain(`${base}/db/app/sse`);
-  expect(desktop.mcpServers.sql.args).toContain("sse-only");
-  await t("token-client-config-copy").locator(".ant-typography-copy").click();
-  await expect
-    .poll(async () => JSON.parse(await clipboard()))
-    .toEqual(desktop);
-  await t("token-client-format").click();
-  await option(page, "Codex").click();
-  await t("token-addresses-transport").click();
-  await option(page, "HTTP").click();
-  await expect(t("token-client-config")).toContainText('[mcp_servers."sql"]');
-  await expect(t("token-client-config")).toContainText(`url = "${base}/db/app/mcp"`);
+  const include = page.getByRole("checkbox", { name: "Include token" });
+  const config = t("token-client-config");
+  const copyConfig = async () => {
+    const text = (await config.textContent()).trimEnd();
+    await t("token-client-config-copy").locator(".ant-typography-copy").click();
+    await expect.poll(async () => (await clipboard()).trimEnd()).toBe(text);
+    return text;
+  };
+  const select = async (id, label) => {
+    await t(id).click();
+    await option(page, label).click();
+  };
+  await expect(include).toHaveCount(0);
+  const warning = t("token-addresses").getByText("Includes token", { exact: true });
+  await expect(warning).toBeVisible();
+  expect(await warning.evaluate((el) => el.getClientRects().length)).toBe(1);
+  await select("token-addresses-transport", "SSE (legacy)");
+  await expect(config).toHaveText(`${base}/db/app/sse`);
+  await select("token-client-format", "JSON");
+  await expect(include).not.toBeChecked();
+  const desktop = JSON.parse(await copyConfig()).mcpServers.sql;
+  expect(desktop.command).toBe("npx");
+  expect(desktop.args).toContain(`${origin}/db/app/sse`);
+  expect(desktop.args).toContain("sse-only");
+  expect(desktop.args).toContain("Authorization:${SQL_MCP_AUTH_HEADER}");
+  expect(desktop.env).toBeUndefined();
+  await expect(config).not.toContainText(secret);
+  await include.check();
+  const inline = JSON.parse(await copyConfig()).mcpServers.sql;
+  expect(inline.args).toEqual(desktop.args);
+  expect(inline.env.SQL_MCP_AUTH_HEADER).toBe(`Bearer ${secret}`);
+
+  await select("token-client-format", "TOML");
+  await expect(include).not.toBeChecked();
+  await expect(config).toContainText('env_vars = ["SQL_MCP_AUTH_HEADER"]');
+  await expect(config).not.toContainText(secret);
+  await select("token-addresses-transport", "HTTP");
+  const toml = await copyConfig();
+  expect(toml).toContain('[mcp_servers."sql"]');
+  expect(toml).toContain(`url = "${origin}/db/app/mcp"`);
+  expect(toml).toContain('bearer_token_env_var = "SQL_MCP_AUTH_TOKEN"');
+  expect(toml).not.toContain(secret);
+  await include.check();
+  expect(await copyConfig()).toContain(`Authorization = "Bearer ${secret}"`);
+  await include.uncheck();
+  expect(await copyConfig()).toBe(toml);
+  await select("token-client-format", "URL");
+  await expect(include).toHaveCount(0);
+  await expect(config).toHaveText(`${base}/db/app/mcp`);
+});
+
+test("legacy keys stay local and including a key is opt-in on each open", async ({ page }) => {
+  const requests = [];
+  page.on("request", (r) => requests.push(r.url() + (r.postData() || "")));
+  await mockApi(page, { instances: ["app"], tokens: [{ id: "old", name: "Old", can_copy: false }] });
+  const t = (id) => page.getByTestId(id);
+  await page.goto(process.env.BASE_URL + "/tokens");
+  const open = async () => {
+    await t("token-row-Old").getByTestId("token-copy").click();
+    await expect(t("token-client-config")).toHaveCount(0);
+    await t("token-original-input").fill(secret);
+    await t("token-client-format").click();
+    await option(page, "JSON").click();
+    await expect(t("token-client-config")).not.toContainText(secret);
+  };
+  await open();
+  const include = page.getByRole("checkbox", { name: "Include token" });
+  await include.check();
+  await expect(t("token-client-config")).toContainText(`Bearer ${secret}`);
+  await t("token-original-input").fill("invalid value");
+  await expect(page.getByRole("alert")).toContainText("Invalid Bearer token");
+  await expect(t("token-client-config-copy")).toHaveCount(0);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await open();
+  await expect(include).not.toBeChecked();
+  expect(requests.some((r) => r.includes(secret) || r.includes("/old/secret"))).toBe(false);
 });
 
 // A token can be limited to chosen instances. The list shows what each token

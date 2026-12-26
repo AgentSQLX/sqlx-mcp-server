@@ -458,9 +458,13 @@ the authenticated administration API. Authentication uses a digest; a separate
 AES-GCM encrypted copy is stored in `tokens.sqlite` with its owner-only key in
 `tokens.key`. Back up and restore both files together. Older hash-only tokens
 remain valid but cannot be recovered; create replacements to enable copying.
-Use **Connect MCP** to reopen the configuration dialog and copy the token, a
-gateway or instance URL, Claude Desktop JSON, or Codex TOML. For old hash-only
-tokens, paste the original value you saved to generate configuration locally.
+Use **Connect MCP** to copy the token or a gateway or instance configuration.
+Choose **JSON** (Claude Desktop) or **TOML** (Codex) for a token-free endpoint
+and `Authorization: Bearer`. Both templates use the client's environment by
+default. **Include token** puts the secret in the copied configuration as plain
+text. **URL** embeds it in the address for clients that only accept a link.
+For old hash-only tokens, paste the original value to generate the configuration
+locally. See [Connect MCP](docs/management-ui.md#connect-mcp) for variable names.
 `allow_execute=false` blocks the `execute` tool; database
 account permissions remain the SQL privilege boundary. Credentials and permissions
 are checked on every tool call, including existing SSE sessions after revocation.
@@ -533,8 +537,12 @@ AUTH_TOKEN=change-me
 LISTEN=127.0.0.1:8088
 ```
 
-A client presents the token in one of three ways:
+Prefer the HTTP header. Existing links and older clients remain supported:
 
+- **In a header**: `Authorization: Bearer <MCP token>` on every HTTP request,
+  including later POSTs to a legacy SSE message endpoint. No key appears in the
+  endpoint URL. Use HTTPS off the local machine and forward the header through
+  your proxy without logging it.
 - **In the path**, for clients that take only an address. Put `/t/<token>` in
   front of any MCP route, `/message` included:
 
@@ -548,13 +556,10 @@ A client presents the token in one of three ways:
   Only the token in the path counts; a header or `?token=` does not make up for
   a wrong one. There is nothing but MCP under `/t/<token>/`: the address opens
   neither the UI nor `/api/...`. An SSE stream opened this way names its
-  message endpoint under the same prefix. Tokens created in the UI hold only
-  letters, digits and `_`. Percent-encode a legacy `AUTH_TOKEN` that contains
-  `/`, `?`, `#`, `%`, spaces or other reserved characters.
-- **In a header**: `Authorization: Bearer change-me`. The token stays out of the
-  address, so use this form when the client lets you set headers.
-- **In the query**: `http://127.0.0.1:8088/mcp?token=change-me`. It remains for
-  existing configurations; prefer the path form for new ones.
+  message endpoint under the same prefix. Percent-encode a legacy `AUTH_TOKEN`
+  that contains `/`, `?`, `#`, `%`, spaces or other reserved characters.
+- **In the query**: `?token=…` is accepted for backward compatibility only.
+  The UI never generates it. Do not use it for new connections.
 
 An address that carries a token is as secret as the token:
 

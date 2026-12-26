@@ -139,6 +139,13 @@ pre {
   white-space: pre-wrap;
   word-break: break-all;
 }
+.token-auth {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.token-auth label { margin: 0; }
 h2 > .anticon:first-child {
   margin-right: 8px;
 }

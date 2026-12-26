@@ -2,27 +2,90 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { connectionConfig } from "./mcpUrls.mjs";
 
-test("Claude Desktop JSON uses stdio bridge and permits local HTTP", () => {
-  const url = "http://127.0.0.1:8088/t/secret/mcp";
-  const name = 'sql"\\\n中文';
-  const config = JSON.parse(connectionConfig({ format: "claude-desktop", url, name }));
-  assert.deepEqual(config.mcpServers[name], { command: "npx", args: ["-y", "mcp-remote", url, "--allow-http"] });
-  const secure = JSON.parse(connectionConfig({ format: "claude-desktop", url: "https://db.example/mcp" }));
-  assert.equal(secure.mcpServers.sql.args.includes("--allow-http"), false);
+const origin = "https://db.example:8443";
+const token = "sqlmcp_sample+key/with=", name = 'sql"\\\n中文';
+const quoted = JSON.stringify(name);
+
+for (const transport of ["mcp", "sse"]) {
+  for (const instance of ["", "a/b c"]) {
+    const options = { origin, token, transport, instance, name };
+    const suffix = `${instance ? "/db/a%2Fb%20c" : ""}/${transport}`;
+    const endpoint = origin + suffix;
+    const target = `${transport} ${instance || "gateway"}`;
+
+    test(`${target}: only URL mode puts the token in the path`, () => {
+      assert.equal(connectionConfig(options), `${origin}/t/${encodeURIComponent(token)}${suffix}`);
+      for (const format of ["json", "toml"]) {
+        const config = connectionConfig({ ...options, format });
+        assert.ok(config.includes(endpoint));
+        assert.ok(!config.includes(token) && !config.includes(encodeURIComponent(token)));
+        assert.doesNotMatch(config, /\/t\/|\?token=|--allow-http/);
+      }
+    });
+
+    for (const includeToken of [false, true]) {
+      const mode = includeToken ? "explicit inline token" : "environment";
+      const args = [
+        "-y", "mcp-remote@0.19.1", endpoint, "--no-oauth",
+        "--transport", transport === "sse" ? "sse-only" : "http-only",
+        "--header", "Authorization:${SQL_MCP_AUTH_HEADER}",
+      ];
+      test(`${target}: JSON bridge uses ${mode}, never a secret in argv`, () => {
+        const config = connectionConfig({ ...options, format: "json", includeToken });
+        const expected = { command: "npx", args };
+        if (includeToken) expected.env = { SQL_MCP_AUTH_HEADER: `Bearer ${token}` };
+        assert.deepEqual(JSON.parse(config), { mcpServers: { [name]: expected } });
+      });
+
+      test(`${target}: TOML uses ${mode} and only bridges legacy SSE`, () => {
+        const config = connectionConfig({ ...options, format: "toml", includeToken });
+        const header = `[mcp_servers.${quoted}]\n`;
+        if (transport === "mcp") {
+          const auth = includeToken
+            ? `http_headers = { Authorization = "Bearer ${token}" }`
+            : 'bearer_token_env_var = "SQL_MCP_AUTH_TOKEN"';
+          assert.equal(config, `${header}url = "${endpoint}"\n${auth}\n`);
+        } else {
+          const auth = includeToken
+            ? `env = { SQL_MCP_AUTH_HEADER = "Bearer ${token}" }`
+            : 'env_vars = ["SQL_MCP_AUTH_HEADER"]';
+          assert.equal(config, `${header}command = "npx"\nargs = ${JSON.stringify(args)}\n${auth}\n`);
+        }
+      });
+    }
+  }
+}
+
+test("only local bridge connections opt into plain HTTP", () => {
+  for (const host of ["127.0.0.1", "localhost", "[::1]"]) {
+    const origin = `http://${host}:8088`;
+    for (const format of ["json", "toml"]) {
+      const config = connectionConfig({ origin, format, transport: "sse", token });
+      assert.match(config, /--allow-http/);
+      assert.ok(config.includes(origin + "/sse"));
+    }
+  }
+  for (const format of ["json", "toml"]) {
+    for (const origin of ["http://remote.example", "http://localhost.example", "http://127.example"]) {
+      assert.throws(() => connectionConfig({ origin, format, token }), /HTTPS/);
+    }
+  }
 });
 
-test("Codex TOML quotes names and URL, using stdio for SSE", () => {
-  const name = 'sql"\\\n中文';
-  const url = "https://db.example/t/token%22%5C/mcp";
-  assert.equal(connectionConfig({ format: "codex", name, url }), `[mcp_servers.${JSON.stringify(name)}]\nurl = ${JSON.stringify(url)}\n`);
-  const sse = connectionConfig({ format: "codex", transport: "sse", url: "http://127.0.0.1/sse" });
-  assert.match(sse, /command = "npx"/);
-  assert.deepEqual(JSON.parse(sse.match(/args = (.+)/)[1]), ["-y", "mcp-remote", "http://127.0.0.1/sse", "--allow-http", "--transport", "sse-only"]);
+test("invalid header values cannot fall back to a token URL or enter a config", () => {
+  for (const format of ["json", "toml"]) {
+    for (const token of ["", "a b", "a\rb", "a\n", "a\0b", "a\tb", 'a"b', "${OTHER}", "a:other"]) {
+      assert.throws(() => connectionConfig({ origin, format, token, includeToken: true }), /token/i);
+    }
+    assert.throws(() => connectionConfig({ origin, format, token, transport: "ws" }), /transport/);
+  }
+  assert.throws(() => connectionConfig({ origin, token, format: "yaml" }), /format/);
 });
 
-test("copy formats reject invalid URLs or unknown options", () => {
-  assert.throws(() => connectionConfig({ url: "javascript:alert(1)" }), /HTTP/);
-  assert.throws(() => connectionConfig({ url: "https://db.example", format: "other" }), /format/);
-  assert.throws(() => connectionConfig({ url: "https://db.example", transport: "other" }), /transport/);
-  assert.equal(connectionConfig({ url: "https://db.example" }), "https://db.example");
+test("the config input is an origin, never an arbitrary URL with credentials", () => {
+  for (const value of ["javascript:alert(1)", "https://user@db.example", `${origin}/t/key/mcp`, `${origin}?token=key`, `${origin}#key`]) {
+    for (const format of ["url", "json", "toml"]) {
+      assert.throws(() => connectionConfig({ origin: value, format, token }), /origin/i);
+    }
+  }
 });

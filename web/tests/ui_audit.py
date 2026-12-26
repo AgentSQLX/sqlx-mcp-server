@@ -1,6 +1,7 @@
 """Mocked-browser design audit. Run against Vite via UI_AUDIT_URL (default :5187)."""
 import json
 import os
+import tomllib
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright, expect
@@ -181,18 +182,30 @@ with sync_playwright() as p:
             page.get_by_test_id("token-row-Reader").get_by_test_id("token-copy").click()
             expect(page.get_by_test_id("token-secret")).to_have_text(SECRET)
             shot(page, f"token-copy-url-{attempt}", width)
-            select(page, "token-client-format", "Claude Desktop")
-            parsed = json.loads(page.get_by_test_id("token-client-config").inner_text())
-            assert "mcpServers" in parsed
-            shot(page, "token-copy-claude", width)
-            select(page, "token-client-format", "Codex")
-            assert "mcp_servers" in page.get_by_test_id("token-client-config").inner_text()
-            expected_config = page.get_by_test_id("token-client-config").text_content()
+            select(page, "token-client-format", "JSON")
+            config = page.get_by_test_id("token-client-config")
+            bridge = json.loads(config.text_content())["mcpServers"]["sql"]
+            assert SECRET not in config.text_content() and BASE + "/mcp" in bridge["args"]
+            assert "Authorization:${SQL_MCP_AUTH_HEADER}" in bridge["args"]
+            shot(page, f"token-copy-json-{attempt}", width)
+            select(page, "token-client-format", "TOML")
+            expected_config = config.text_content()
+            server = tomllib.loads(expected_config)["mcp_servers"]["sql"]
+            assert SECRET not in expected_config
+            assert server == {"url": BASE + "/mcp", "bearer_token_env_var": "SQL_MCP_AUTH_TOKEN"}
             page.get_by_test_id("token-client-config-copy").locator(".ant-typography-copy").click()
             actual_config = page.evaluate("navigator.clipboard.readText()")
             # Chromium's execCommand copy omits the final newline.
             assert actual_config.rstrip("\n") == expected_config.rstrip("\n"), (repr(actual_config), repr(expected_config))
-            shot(page, "token-copy-codex", width)
+            shot(page, f"token-copy-toml-{attempt}", width)
+            include = page.get_by_role("checkbox", name="Include token")
+            include.check()
+            assert tomllib.loads(config.text_content())["mcp_servers"]["sql"]["http_headers"] == {"Authorization": "Bearer " + SECRET}
+            select(page, "token-addresses-transport", "SSE (legacy)")
+            expect(include).not_to_be_checked()
+            server = tomllib.loads(config.text_content())["mcp_servers"]["sql"]
+            assert server["env_vars"] == ["SQL_MCP_AUTH_HEADER"] and BASE + "/sse" in server["args"]
+            assert SECRET not in config.text_content()
             close(page)
         page.get_by_test_id("token-add").click()
         page.get_by_test_id("token-name").fill("Created token")

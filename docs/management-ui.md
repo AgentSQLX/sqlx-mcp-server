@@ -96,12 +96,40 @@ AES-GCM encrypted in `tokens.sqlite` with an owner-only `tokens.key`; back up bo
 Older hash-only tokens return 409 when copied and need replacement for this action.
 Token lists return no secret. Opaque token permissions can be changed with
 `PATCH /api/tokens/{id}`: omitted fields remain unchanged, `instances: null`
-means all instances and `instances: []` means none. **Connect MCP** reopens a
-dialog for a selected gateway or instance endpoint, with URL, Claude Desktop
-JSON, and Codex TOML formats and HTTP/SSE transport selection. Addresses use
-the browser's origin: `/t/TOKEN/mcp` for the gateway and
-`/t/TOKEN/db/ID/mcp` for an instance. Older hash-only tokens can open this dialog
-too: paste the saved original value to generate configuration in the browser.
+means all instances and `instances: []` means none.
+
+### Connect MCP
+
+The same dialog opens after creation and from the **Connect MCP** action. Choose
+the gateway or an allowed instance, then a format and transport. Prefer HTTP
+(Streamable HTTP); SSE is for older clients. JSON and TOML describe specific
+client configurations, not universal file formats defined by MCP.
+
+| Format | Client | Credential expected by the default template |
+| --- | --- | --- |
+| JSON | Claude Desktop local `mcpServers`, via `mcp-remote` | `SQL_MCP_AUTH_HEADER` = `Bearer <token>` |
+| TOML + HTTP | Codex native Streamable HTTP | `SQL_MCP_AUTH_TOKEN` = `<token>` **without** `Bearer` |
+| TOML + SSE | Codex stdio, via `mcp-remote` | `SQL_MCP_AUTH_HEADER` = `Bearer <token>` |
+| URL | Address-only clients | The **link itself** includes the key: `/t/TOKEN/mcp` or `/t/TOKEN/db/ID/mcp`, and similarly for `/sse`. |
+
+Use the MCP access token, never an admin token or browser session. Set the variable
+in the **client** environment; a server `.env` does not configure the client.
+The bridge requires Node.js and `npx`. It expands the header variable itself.
+Desktop apps may not pass shell variables to child processes. If you cannot pass
+the variable, **Include token** copies a ready-to-use configuration with the key
+in `env` (bridge) or `http_headers` (native HTTP). This puts a secret in the
+clipboard and the local file: keep both private and never commit that file.
+Changing format or transport or reopening the dialog resets the checkbox.
+For an old hash-only token, paste the original value to generate configuration
+locally. The browser does not verify that the pasted key belongs to the record.
+
+JSON and TOML use `/mcp` or `/db/ID/mcp` on the browser's origin without a key
+in the URL. Follow the [MCP Bearer header convention](https://modelcontextprotocol.io/specification/latest/basic/authorization#access-token-usage)
+on every request, including the legacy SSE GET and each POST to its announced
+message endpoint. This is a pre-issued key, not OAuth discovery or login. Path
+and query credentials are compatibility features. The UI requires HTTPS for
+Bearer exports except on loopback; forward `Authorization` through the proxy
+and keep it out of logs.
 
 A new token reaches every instance, including ones added later, unless
 **Selected instances** limits it to the instances picked in the

@@ -553,6 +553,7 @@ function App() {
           <code data-testid="token-secret">{issued.token}</code>
         </Typography.Paragraph>}
         <Suspense fallback={loadingForm}><TokenAddresses
+          key={issued.id}
           token={issued.token}
           all={issued.all_instances !== false}
           ids={addressIds(issued, instances.map((i) => i.id))}

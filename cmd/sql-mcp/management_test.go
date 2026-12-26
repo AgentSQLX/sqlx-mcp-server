@@ -506,6 +506,43 @@ func TestManagedHandlerKeepsTheAdminTokenOffMCP(t *testing.T) {
 	}
 }
 
+// In header mode the SSE endpoint is safe to announce without credentials.
+// The stream's session ID never replaces authentication on a subsequent POST.
+func TestManagedSSERequiresBearerOnEveryRequest(t *testing.T) {
+	for _, prefix := range []string{"", "/db/app"} {
+		t.Run(prefix+"/sse", func(t *testing.T) {
+			handler := newTestManagedHandler(t, "", markerDatabase(t, "app"), markerDatabase(t, "other"))
+			reader := createAPITokenFrom(t, handler, map[string]any{"name": "reader", "instances": []string{"app"}})
+			srv := httptest.NewServer(handler)
+			t.Cleanup(srv.Close)
+			stream := openSSE(t, srv.URL+prefix+"/sse", reader.Token)
+			endpoint := stream.next(t)
+			if !regexp.MustCompile(`^` + prefix + `/message\?sessionId=[0-9a-f-]+$`).MatchString(endpoint) {
+				t.Fatal("expected the scoped message endpoint with only sessionId")
+			}
+			message := srv.URL + endpoint
+			postSSE(t, message, reader.Token, http.StatusAccepted, initializeBody(t))
+			if !strings.Contains(stream.next(t), `"result"`) {
+				t.Fatal("could not initialize over SSE with Bearer")
+			}
+			initialized := `{"jsonrpc":"2.0","method":"notifications/initialized"}`
+			for _, token := range []string{"", randomToken(t), handler.adminToken} {
+				postSSE(t, message, token, http.StatusUnauthorized, strings.NewReader(initialized))
+			}
+			postSSE(t, message, reader.Token, http.StatusAccepted, strings.NewReader(initialized))
+			list := `{"jsonrpc":"2.0","method":"tools/list","id":2,"params":{}}`
+			postSSE(t, message, reader.Token, http.StatusAccepted, strings.NewReader(list))
+			if !strings.Contains(stream.next(t), `"list_objects"`) {
+				t.Fatal("expected authorized tools/list over SSE")
+			}
+			if r := doRequest(t, handler, http.MethodDelete, "/api/tokens/"+reader.ID, nil, handler.adminHeaders()); r.Code != http.StatusNoContent {
+				t.Fatalf("revoke status=%d", r.Code)
+			}
+			postSSE(t, message, reader.Token, http.StatusUnauthorized, strings.NewReader(list))
+		})
+	}
+}
+
 // TestManagedHandlerServesMCPWithTheTokenInThePath drives a token created
 // through the management API over /t/<token>/...: Streamable HTTP on the
 // unified and fixed endpoints, SSE through the announced message endpoint,
@@ -548,32 +585,26 @@ func TestManagedHandlerServesMCPWithTheTokenInThePath(t *testing.T) {
 	// Registered before the stream's cleanup, so the stream ends first and
 	// Close does not wait for it.
 	t.Cleanup(srv.Close)
-	stream := openSSE(t, srv.URL+prefix+"/db/app/sse")
+	stream := openSSE(t, srv.URL+prefix+"/db/app/sse", "")
 	endpoint := stream.next(t)
 	if !strings.HasPrefix(endpoint, prefix+"/db/app/message?sessionId=") {
 		t.Fatalf("endpoint event = %q, want it under %s", endpoint, prefix)
 	}
-	postSSE(t, srv.URL+endpoint, http.StatusAccepted, map[string]any{
-		"jsonrpc": "2.0", "id": 1, "method": "initialize",
-		"params": map[string]any{
-			"protocolVersion": "2025-03-26",
-			"capabilities":    map[string]any{},
-			"clientInfo":      map[string]any{"name": "cmd-test", "version": "1"},
-		},
-	})
+	postSSE(t, srv.URL+endpoint, "", http.StatusAccepted, initializeBody(t))
 	if reply := stream.next(t); !strings.Contains(reply, `"result"`) {
 		t.Fatalf("initialize over SSE: %s", reply)
 	}
-	postSSE(t, srv.URL+endpoint, http.StatusAccepted, map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
-	postSSE(t, srv.URL+endpoint, http.StatusAccepted, map[string]any{
+	initialized := `{"jsonrpc":"2.0","method":"notifications/initialized"}`
+	postSSE(t, srv.URL+endpoint, "", http.StatusAccepted, strings.NewReader(initialized))
+	postSSE(t, srv.URL+endpoint, "", http.StatusAccepted, strings.NewReader(`{
 		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-		"params": map[string]any{"name": "query", "arguments": map[string]any{"sql": "SELECT value FROM marker"}},
-	})
+		"params": {"name": "query", "arguments": {"sql": "SELECT value FROM marker"}}
+	}`))
 	if reply := stream.next(t); !strings.Contains(reply, "app-marker") {
 		t.Fatalf("query over SSE: %s", reply)
 	}
 	wrongEndpoint := "/t/" + randomToken(t) + strings.TrimPrefix(endpoint, prefix)
-	postSSE(t, srv.URL+wrongEndpoint, http.StatusUnauthorized, map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
+	postSSE(t, srv.URL+wrongEndpoint, "", http.StatusUnauthorized, strings.NewReader(initialized))
 
 	// The prefix opens nothing but the MCP routes.
 	for _, path := range []string{"/", "/healthz", "/tokens", "/api/tokens", "/api/instances", "/api/instances/app/objects"} {
@@ -672,13 +703,17 @@ type sseStream struct {
 }
 
 // openSSE opens an SSE stream that stays open until the test ends.
-func openSSE(t *testing.T, target string) *sseStream {
+func openSSE(t *testing.T, target, bearer string) *sseStream {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	req.Header.Set("Accept", "text/event-stream")
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -719,13 +754,17 @@ func (s *sseStream) next(t *testing.T) string {
 
 // postSSE posts a JSON-RPC message to an SSE message endpoint and checks the
 // status.
-func postSSE(t *testing.T, target string, want int, message map[string]any) {
+func postSSE(t *testing.T, target, bearer string, want int, message io.Reader) {
 	t.Helper()
-	body, err := json.Marshal(message)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, target, message)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := http.Post(target, "application/json", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

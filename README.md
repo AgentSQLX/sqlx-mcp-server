@@ -45,8 +45,13 @@ does not generate or create a database name. **Edit** fills in the saved
 connection without showing its password or credential parameters. Leave the
 password blank to keep it, or enter a new one to replace it. Check the host
 before testing or saving (see [Security Notes](#security-notes)). No database
-needs to be configured before starting. UI assets are embedded in the binary:
-Node, a static asset directory, and internet access are not needed at runtime.
+needs to be configured before starting. UI assets are embedded in the binary,
+so the server needs neither Node.js nor a separate web server at runtime.
+
+To connect an MCP client, create a token under **Access tokens** (`/tokens`) or
+click **Connect MCP** on an existing token. Select the gateway or an instance,
+then copy the [client configuration](#client-examples). Prefer HTTP with Bearer
+authentication.
 
 - `/mcp`: multi-instance Streamable HTTP gateway.
 - `/db/INSTANCE_ID/mcp`: fixed-instance endpoint.
@@ -458,13 +463,9 @@ the authenticated administration API. Authentication uses a digest; a separate
 AES-GCM encrypted copy is stored in `tokens.sqlite` with its owner-only key in
 `tokens.key`. Back up and restore both files together. Older hash-only tokens
 remain valid but cannot be recovered; create replacements to enable copying.
-Use **Connect MCP** to copy the token or a gateway or instance configuration.
-Choose **JSON** (Claude Desktop) or **TOML** (Codex) for a token-free endpoint
-and `Authorization: Bearer`. Both templates use the client's environment by
-default. **Include token** puts the secret in the copied configuration as plain
-text. **URL** embeds it in the address for clients that only accept a link.
-For old hash-only tokens, paste the original value to generate the configuration
-locally. See [Connect MCP](docs/management-ui.md#connect-mcp) for variable names.
+You can still paste a saved original into **Connect MCP** to generate a
+[client configuration](#client-examples) locally.
+
 `allow_execute=false` blocks the `execute` tool; database
 account permissions remain the SQL privilege boundary. Credentials and permissions
 are checked on every tool call, including existing SSE sessions after revocation.
@@ -506,11 +507,11 @@ hash-only tokens return 409 and revoked or missing tokens return 404. Lists neve
 include the secret; `format`, `editable` and `can_copy` describe available actions.
 
 Grants follow the instance ID: editing an instance's name, notes or connection
-string keeps them. Deleting an instance removes it from every token, and an
-instance created later through the UI or the API under the same ID is reached by
-no limited token until you create one for it. A token whose instances were all
-deleted reaches none, and the UI marks it **No instances**; it never falls back
-to every instance.
+string keeps them. Deleting an instance removes it from every limited token.
+Reusing the ID does not restore those grants: edit the token's scope or issue a
+new token to grant access again. A token whose instances were all deleted
+reaches none, and the UI marks it **No instances**; it never falls back to
+every instance.
 
 Instances from the environment (`DB_<ID>_URL`) can be chosen too, but nothing
 clears their grants, because the environment is not the instance store:
@@ -662,19 +663,59 @@ that rule also refused the UI's own writes behind a TLS-terminating proxy.
 
 ### Client Examples
 
-Codex:
+**Connect MCP** offers three formats. Set the variable in the **client's**
+environment, not the server's `.env`. Use an MCP access token, never `ADMIN_TOKEN`.
+
+| Format | Client | Value to supply |
+| --- | --- | --- |
+| JSON | Claude Desktop via `mcp-remote` | `SQL_MCP_AUTH_HEADER` = `Bearer <token>` |
+| TOML + HTTP | Codex, native Streamable HTTP | `SQL_MCP_AUTH_TOKEN` = `<token>` without the `Bearer ` prefix |
+| TOML + SSE (legacy) | Codex via `mcp-remote` | `SQL_MCP_AUTH_HEADER` = `Bearer <token>` |
+| URL | Clients that only accept a link | The link itself contains the token. Keep it private. |
+
+JSON and TOML send `Authorization: Bearer` without putting the token in the URL.
+The UI requires HTTPS for these exports except on loopback. If a desktop app
+cannot pass the variable to the bridge, **Include token** puts the key in the
+copied configuration **in plain text**. Do not commit or share that file.
+See [Connect MCP](docs/management-ui.md#connect-mcp) for details.
+
+**JSON — Claude Desktop** (requires Node.js and `npx` on the client):
+
+```json
+{
+  "mcpServers": {
+    "sql": {
+      "command": "npx",
+      "args": [
+        "-y", "mcp-remote@0.19.1", "http://127.0.0.1:8088/mcp",
+        "--no-oauth", "--transport", "http-only",
+        "--header", "Authorization:${SQL_MCP_AUTH_HEADER}", "--allow-http"
+      ]
+    }
+  }
+}
+```
+
+**TOML — Codex**:
 
 ```toml
-[mcp_servers.sql-mcp]
+[mcp_servers."sql"]
 url = "http://127.0.0.1:8088/mcp"
 bearer_token_env_var = "SQL_MCP_AUTH_TOKEN"
 ```
 
-Claude Code:
+**Claude Code** (`.mcp.json`, native HTTP):
 
-```bash
-claude mcp add --transport http sql-mcp http://127.0.0.1:8088/mcp \
-  --header "Authorization: Bearer ${SQL_MCP_AUTH_TOKEN}"
+```json
+{
+  "mcpServers": {
+    "sql": {
+      "type": "http",
+      "url": "http://127.0.0.1:8088/mcp",
+      "headers": { "Authorization": "Bearer ${SQL_MCP_AUTH_TOKEN}" }
+    }
+  }
+}
 ```
 
 opencode:
@@ -694,23 +735,10 @@ opencode:
 }
 ```
 
-A client that takes only an address, in the common `mcpServers` format (key
-names vary between clients):
-
-```json
-{
-  "mcpServers": {
-    "sql-app": {
-      "type": "http",
-      "url": "http://127.0.0.1:8088/t/change-me/db/app/mcp"
-    }
-  }
-}
-```
-
-Clients that support only the legacy SSE transport use
-`http://127.0.0.1:8088/t/change-me/db/app/sse` instead. Prefer Streamable HTTP
-wherever the client has it.
+For a single database, replace `/mcp` with `/db/INSTANCE_ID/mcp` in these
+examples. For older clients, select **SSE (legacy)** in the dialog to generate
+the appropriate bridge configuration. Only use a [token-bearing URL](#mcp-tokens)
+if the client cannot send an authorization header.
 
 ## MCP Tools
 

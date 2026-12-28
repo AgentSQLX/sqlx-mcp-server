@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM --platform=$BUILDPLATFORM node:22.22.0-bookworm AS frontend
+FROM --platform=$BUILDPLATFORM node:24-bookworm AS frontend
 WORKDIR /build/web
 COPY web/package*.json ./
 RUN npm ci --no-audit --no-fund
@@ -10,23 +10,25 @@ RUN npm run build
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
 
 WORKDIR /build
-ENV GOPROXY=https://goproxy.cn,direct
-ARG TARGETOS
-ARG TARGETARCH
-
+# Where proxy.golang.org is out of reach, name another one:
+#   docker build --build-arg GOPROXY=https://goproxy.cn,direct .
+ARG GOPROXY=https://proxy.golang.org,direct
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 
 COPY cmd ./cmd
 COPY internal ./internal
-COPY --from=frontend /build/internal/webui /build/internal/webui
+COPY --from=frontend /build/internal/webui/assets ./internal/webui/assets
 
+ARG TARGETOS
+ARG TARGETARCH
+ARG VERSION
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build \
     -trimpath \
-    -ldflags="-s -w" \
+    -ldflags="-s -w -X github.com/longkeyy/sqlx-mcp-server/internal/version.release=${VERSION}" \
     -o sql-mcp ./cmd/sql-mcp
 
 FROM alpine:latest

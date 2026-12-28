@@ -364,7 +364,7 @@ Flags:
   --auth-token string     Legacy MCP token with execute permission (default: AUTH_TOKEN)
   --admin-token string    Management API token, 16+ visible ASCII characters (default: ADMIN_TOKEN).
                           Without one, the first visit to the management UI chooses an admin password
-  --oauth-issuer string   Public HTTPS origin or off (default: OAUTH_ISSUER, then local loopback only)
+  --oauth-issuer string   Address clients sign in at with OAuth, or off (default: OAUTH_ISSUER, then a loopback listener)
   --allowed-hosts string  Host headers the MCP routes accept besides loopback names, comma-separated
                           host or host:port entries (default: ALLOWED_HOSTS; see "Reverse proxy" in the README)
   --password-stdin        With admin reset-password: instead of forgetting the password, set it to

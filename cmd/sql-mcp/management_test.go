@@ -134,7 +134,7 @@ func newTestHandlerWith(t *testing.T, adminToken, legacyToken string, opts []adm
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, endStreams := newManagedHandler(manager, auth, router, guard)
+	handler, endStreams := newManagedHandler(manager, auth, router, guard, nil)
 	return testHandler{Handler: handler, endStreams: endStreams, adminToken: adminToken, dataDir: dataDir}
 }
 

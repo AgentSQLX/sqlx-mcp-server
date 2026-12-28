@@ -23,6 +23,16 @@ func TestEmbeddedRoutes(t *testing.T) {
 			t.Fatalf("%s must revalidate HTML: %q", p, r.Header().Get("Cache-Control"))
 		}
 	}
+	// A page that approves access must not be framed, stored or named to others.
+	for _, p := range []string{"/device", "/oauth/consent?request=abc"} {
+		r := httptest.NewRecorder()
+		Handler().ServeHTTP(r, httptest.NewRequest("GET", p, nil))
+		h := r.Header()
+		if r.Code != 200 || !strings.Contains(r.Body.String(), "SQLX") || h.Get("Cache-Control") != "no-store" ||
+			h.Get("X-Frame-Options") != "DENY" || h.Get("Content-Security-Policy") != "frame-ancestors 'none'" || h.Get("Referrer-Policy") != "no-referrer" {
+			t.Errorf("%s: %d %v", p, r.Code, h)
+		}
+	}
 	for _, p := range []string{"/api/missing", "/missing.js", "/assets/missing.js", "/assets/missing.css", "/assets/missing"} {
 		r := httptest.NewRecorder()
 		Handler().ServeHTTP(r, httptest.NewRequest("GET", p, nil))

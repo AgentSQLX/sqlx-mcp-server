@@ -16,6 +16,7 @@ import (
 	"github.com/longkeyy/sqlx-mcp-server/internal/adminauth"
 	"github.com/longkeyy/sqlx-mcp-server/internal/config"
 	"github.com/longkeyy/sqlx-mcp-server/internal/instances"
+	"github.com/longkeyy/sqlx-mcp-server/internal/oauth"
 	"github.com/longkeyy/sqlx-mcp-server/internal/routing"
 	sqlmcp "github.com/longkeyy/sqlx-mcp-server/internal/server"
 	"github.com/longkeyy/sqlx-mcp-server/internal/tokens"
@@ -49,11 +50,15 @@ func runManagedServe(ctx context.Context, cfg *config.AppConfig, logger *log.Log
 		return exitRuntime
 	}
 	defer router.Close()
-	handler, endStreams := newManagedHandler(manager, auth, router, guard)
 	listener, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		logger.Printf("cannot listen: %v", err)
 		return exitRuntime
+	}
+	origins := cfg.OAuthOrigins(listener.Addr())
+	handler, endStreams := newManagedHandler(manager, auth, router, guard, origins)
+	if len(origins) > 0 {
+		logger.Printf("OAuth login at %s; MCP routes require authentication", strings.Join(origins, ", "))
 	}
 	logAdminAccess(logger, guard, listener.Addr(), cfg.DataDir)
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: readHeaderTimeout}
@@ -175,7 +180,7 @@ func newManagedRouter(manager *instances.Manager, auth *tokens.Manager, extra ..
 // MCP token, in the Authorization header, in ?token= or in the path:
 // /t/<token>/ followed by an MCP route. Neither kind of token opens the other's
 // routes.
-func newManagedHandler(manager *instances.Manager, auth *tokens.Manager, router *routing.Router, guard *adminauth.Guard) (http.Handler, func()) {
+func newManagedHandler(manager *instances.Manager, auth *tokens.Manager, router *routing.Router, guard *adminauth.Guard, origins []string) (http.Handler, func()) {
 	api := http.NewServeMux()
 	api.Handle("/api/tokens", auth.Handler())
 	api.Handle("/api/tokens/", auth.Handler())
@@ -198,8 +203,10 @@ func newManagedHandler(manager *instances.Manager, auth *tokens.Manager, router 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", healthzHandler)
 	guard.Register(mux, api)
+	provider := oauth.New(origins, auth)
+	provider.Register(mux, api)
 	mux.Handle("/api/", guard.Middleware(api))
-	protected := auth.Middleware(router)
+	protected := auth.MiddlewareWithChallenge(router, provider.Challenge)
 	for _, path := range []string{"/mcp", "/sse", "/message", "/db/"} {
 		mux.Handle(path, protected)
 	}

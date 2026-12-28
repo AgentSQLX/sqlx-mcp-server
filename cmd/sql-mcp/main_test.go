@@ -585,14 +585,15 @@ func TestRunServeServesAndShutsDown(t *testing.T) {
 	base := waitForServeAddress(t, &stderr)
 	waitForHealth(t, base)
 
-	// The unified gateway answers MCP on /mcp.
+	// On loopback OAuth is on: /mcp is closed even before the first key and
+	// says where to sign in. TestServeOAuthOff covers the anonymous start.
 	resp, err := http.Post(base+"/mcp", "application/json", initializeBody(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("/mcp status=%d", resp.StatusCode)
+	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(resp.Header.Get("WWW-Authenticate"), "resource_metadata=") {
+		t.Fatalf("/mcp status=%d, expected OAuth challenge", resp.StatusCode)
 	}
 
 	info, err := os.Stat(dataDir)

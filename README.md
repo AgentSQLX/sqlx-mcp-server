@@ -24,7 +24,22 @@ The SQLite driver is `modernc.org/sqlite`, so SQLite builds can run with `CGO_EN
 
 ## Quick Start
 
-Build from source (Go 1.26+ and Node 22.22+):
+Download the archive for your system from the
+[latest release](https://github.com/longkeyy/sqlx-mcp-server/releases/latest):
+`linux`, `darwin` (macOS) or `windows`, for `amd64` (x86-64) or `arm64`. Check it
+against `SHA256SUMS` from the same page, unpack it and start the server:
+
+```bash
+shasum -a 256 -c --ignore-missing SHA256SUMS   # on Linux: sha256sum -c …
+tar -xzf sql-mcp-v1.0.0-darwin-arm64.tar.gz
+./sql-mcp serve --listen 127.0.0.1:8088 --data-dir ./data
+```
+
+The binaries are not signed by Apple or Microsoft. If macOS blocks one that a
+browser downloaded, run `xattr -d com.apple.quarantine sql-mcp`. On Windows,
+compare `(Get-FileHash FILE.zip).Hash` with the line in `SHA256SUMS`.
+
+Or build from source (Go 1.26+ and Node 24):
 
 ```bash
 make build
@@ -93,36 +108,29 @@ See [management and build details](docs/management-ui.md).
 
 ## Docker
 
-Build and run the current source (pushing Git does not publish a Docker Hub image):
+Each release publishes an image for `linux/amd64` and `linux/arm64` to the GitHub
+Container Registry:
 
 ```bash
-docker build -t sqlx-mcp:local .
 mkdir -p data
 docker run --rm -p 127.0.0.1:8088:8088 \
   -v "$PWD/data:/app/data" \
-  -e DB_URL= \
-  sqlx-mcp:local serve --listen :8088 --data-dir /app/data
+  -e OAUTH_ISSUER=http://localhost:8088 \
+  ghcr.io/longkeyy/sqlx-mcp-server:v1.0.0
 ```
 
-Alternatively, run the published Docker Hub image (features depend on its release):
+`latest` follows the newest stable release. To run the current source instead, build
+it with `docker build -t sqlx-mcp:local .` and use that name. Where
+`proxy.golang.org` is out of reach, add
+`--build-arg GOPROXY=https://goproxy.cn,direct`.
+
+Docker Compose uses the image that `SQL_MCP_IMAGE` names, here or in `.env`. The
+default, `longkeyy/sqlx-mcp-server:latest` on Docker Hub, is not updated by the
+releases.
 
 ```bash
 mkdir -p data
-docker run --rm -p 8088:8088 \
-  -e DB_URL=sqlite:///app/data/sql-mcp.db \
-  -e DB_NAME=sql-mcp \
-  -e LISTEN=:8088 \
-  -v "$PWD/data:/app/data" \
-  longkeyy/sqlx-mcp-server:latest
-```
-
-The Dockerfile supports multi-architecture images for `linux/amd64` and `linux/arm64`.
-
-Start the default Docker Compose service:
-
-```bash
-mkdir -p data
-docker compose up -d
+SQL_MCP_IMAGE=ghcr.io/longkeyy/sqlx-mcp-server:v1.0.0 docker compose up -d
 ```
 
 By default, `docker-compose.yml` maps:
@@ -150,15 +158,6 @@ DB_URL=postgres://user:pass@host:5432/app docker compose up -d
 Set `DB_URL=` explicitly (empty value) to drop the SQLite default and serve only `DB_{ID}_URL` databases. Compose still forwards the legacy `DATABASE_URL`, `INSTANCE_NAME`, and `DEFAULT_DATABASE` variables to their current names.
 
 Compose always forwards `DB_NAME=sql-mcp`. It names the default database when only one `DB_{ID}_URL` database is served, or when `DEFAULT_DB` is set. With several databases and no `DEFAULT_DB`, startup warns that `DB_NAME` was not applied; set `DEFAULT_DB` or `DB_{ID}_NAME` to silence it.
-
-Publish a multi-architecture image:
-
-```bash
-docker buildx build \
-  --platform linux/amd64,linux/arm64 \
-  -t longkeyy/sqlx-mcp-server:latest \
-  --push .
-```
 
 ## Configuration
 
@@ -998,6 +997,7 @@ The project uses a conventional Go binary plus internal package layout:
 - `internal/oauth`: OAuth discovery, client registration, logins and device codes.
 - `internal/adminauth`: the admin password, its sessions and `ADMIN_TOKEN`, which protect the management API.
 - `internal/webui`: embedded static assets and SPA handler.
+- `internal/version`: the release a binary was built from.
 - `web`: React + Ant Design source and frontend build.
 
 ## Development
@@ -1039,10 +1039,11 @@ make frontend
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o dist/sql-mcp-linux-arm64 ./cmd/sql-mcp
 ```
 
-Build all release targets from the Makefile:
+Build the archives of a release, for all six platforms or a subset, and publish them
+as described in [Releasing](docs/releasing.md):
 
 ```bash
-make release
+make release VERSION=v1.0.0
 ```
 
 ## License

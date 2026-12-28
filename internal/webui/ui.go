@@ -26,6 +26,14 @@ func Handler() http.Handler {
 		// Revalidate the entry HTML so it always points at the current hashed
 		// chunks; a previously cached HTML document must not pin an old build.
 		w.Header().Set("Cache-Control", "no-cache")
+		// Another site must not show these pages in a frame: a click there could
+		// approve access. The pages that do approve it are not stored either.
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if r.URL.Path == "/device" || r.URL.Path == "/oauth/consent" {
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		path := strings.TrimPrefix(r.URL.Path, "/")
 		if path == "" {
 			path = "index.html"

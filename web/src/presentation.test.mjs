@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { metadataName, statusView } from "./presentation.mjs";
+import { instanceOptions, metadataName, statusView } from "./presentation.mjs";
 
 test("metadata requests preserve literal dots, quotes and schema identity", () => {
   assert.equal(metadataName({ schema: "sales", name: "items" }), "sales.items");
@@ -80,4 +80,26 @@ test("an untested instance says so instead of showing the raw status", () => {
       label: "Not tested",
     });
   }
+});
+
+test("a picker shows names, and tells instances of one name apart", () => {
+  assert.deepEqual(
+    instanceOptions([
+      { id: "a", name: "Orders", dialect: "PostgreSQL", host: "db1", port: "5432", database: "shop" },
+      { id: "b", name: "Orders", dialect: "PostgreSQL", host: "fd00::2", port: "5432", database: "shop" },
+      { id: "c", name: "Local", dialect: "SQLite", database: "/data/x.db" },
+      { id: "d", name: "" },
+      { id: "e", name: "Copy", dialect: "SQLite", database: ":memory:" },
+      { id: "f", name: "Copy", dialect: "SQLite", database: ":memory:" },
+    ]),
+    [
+      { value: "a", label: "Orders · PostgreSQL · db1:5432/shop" },
+      { value: "b", label: "Orders · PostgreSQL · [fd00::2]:5432/shop" },
+      { value: "c", label: "Local" },
+      { value: "d", label: "d" },
+      { value: "e", label: "Copy · SQLite · :memory: · e" },
+      { value: "f", label: "Copy · SQLite · :memory: · f" },
+    ],
+  );
+  assert.deepEqual(instanceOptions([]), []);
 });

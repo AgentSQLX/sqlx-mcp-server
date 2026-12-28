@@ -11,6 +11,7 @@ The SQLite driver is `modernc.org/sqlite`, so SQLite builds can run with `CGO_EN
 - Query SQL databases through MCP tools.
 - Embedded React + Ant Design administration UI: instance CRUD, connection tests, default selection, metadata browsing, and token management, behind an admin password. No SQL editor.
 - Persistent instance/token stores, per-call token revocation checks, optional execute permission, and tokens limited to chosen instances.
+- [OAuth sign-in](docs/oauth.md) for MCP clients that know only the address, such as `codex mcp login`, and device codes for machines without a browser. An administrator approves each one for chosen instances.
 - Paginated object discovery with rule-based grouping of suspected shard tables.
 - Supports MySQL, MariaDB, Percona, TiDB, OceanBase, Apache Doris, StarRocks, PostgreSQL, CockroachDB, Greenplum, openGauss, MogDB, SQLite, SQL Server, and ClickHouse DSNs.
 - Provides `query`, `execute`, `list_objects`, and `describe_object` tools.
@@ -48,7 +49,15 @@ before testing or saving (see [Security Notes](#security-notes)). No database
 needs to be configured before starting. UI assets are embedded in the binary,
 so the server needs neither Node.js nor a separate web server at runtime.
 
-To connect an MCP client, create a token under **Access tokens** (`/tokens`) or
+To connect an MCP client that supports OAuth, give it the address and let it
+[sign in](docs/oauth.md); you approve it in the browser. For Codex, this command
+adds the server and starts the login (`codex mcp login sql-mcp` repeats it):
+
+```bash
+codex mcp add sql-mcp --url http://127.0.0.1:8088/mcp
+```
+
+For any other client, create a token under **Access tokens** (`/tokens`) or
 click **Connect MCP** on an existing token. Select the gateway or an instance,
 then copy the [client configuration](#client-examples). Prefer HTTP with Bearer
 authentication.
@@ -124,6 +133,8 @@ http://localhost:8088/mcp
 
 The compose file defaults `DB_URL` to `sqlite:///app/data/sql-mcp.db` and mounts `./data` to `/app/data`, so the database survives container restarts.
 
+A container cannot tell which address its clients use, so [OAuth sign-in](docs/oauth.md) is off until `OAUTH_ISSUER` names it: `http://localhost:8088` for clients on the same machine, or the public `https://` address.
+
 The first visit to the UI chooses the admin password, unless `ADMIN_TOKEN` is set. Compose publishes the port on every interface of the host, and whoever opens the page first chooses the password: put `ADMIN_TOKEN` (at least 16 visible ASCII characters) in `.env` before the first start, or open the page yourself at once. To forget the password and choose another one:
 
 ```bash
@@ -170,6 +181,7 @@ cp .env.example .env
 | `--auth-token` | `AUTH_TOKEN` | empty | Legacy execute-enabled MCP token; persisted token policy still applies when empty. |
 | `--admin-token` | `ADMIN_TOKEN` | none | Static management credential for scripts and containers: at least 16 visible ASCII characters, other than `AUTH_TOKEN`. While it is set, nobody is invited to choose an admin password. When empty, the password chosen in the UI protects the management API. See [Authentication](#authentication). |
 | `--allowed-hosts` | `ALLOWED_HOSTS` | empty | `Host` header values, comma-separated, that the MCP routes of `serve` accept besides loopback names. See [Reverse proxy](#reverse-proxy). |
+| `--oauth-issuer` | `OAUTH_ISSUER` | loopback `LISTEN` address | Address at which MCP clients sign in with [OAuth](docs/oauth.md): an `https://` origin, `http://` on loopback, or `off`. |
 | `--data-dir` | `DATA_DIR` | `data` in `serve` | Persistent management stores and the hash of the admin password. |
 | `--instance` | none | saved/static default | Explicit stdio instance ID. |
 
@@ -355,7 +367,8 @@ The default idle connection count is intentionally low because MCP SQL access is
 - The **admin password**, or `ADMIN_TOKEN`, protects the management API
   (`/api/...`), which the UI uses.
 - **MCP tokens** protect the MCP routes (`/mcp`, `/sse`, `/message`, `/db/...`,
-  and the same routes under `/t/<token>/`).
+  and the same routes under `/t/<token>/`). A client can also
+  [sign in with OAuth](docs/oauth.md) to `/mcp` or one `/db/ID/mcp`.
 
 `/healthz` and the UI's static files need no credentials. Direct stdio needs none
 either.
@@ -528,8 +541,10 @@ clears their grants, because the environment is not the instance store:
 The limit applies to MCP routes. The management API, the UI's schema browser
 included, shows every instance to whoever is signed in to the UI or holds `ADMIN_TOKEN`.
 
-A fresh store with no tokens or `AUTH_TOKEN` allows anonymous MCP access. Once
-tokens have been created, revoking the last token does not reopen anonymous access.
+While [OAuth](docs/oauth.md#when-it-is-on) is on, which is the default on loopback,
+every MCP request needs a credential. With OAuth off, a fresh store with no tokens
+or `AUTH_TOKEN` allows anonymous MCP access. Once a token has been created or a
+login approved, revoking the last one does not reopen anonymous access.
 
 Alternatively, set the legacy execute-enabled `AUTH_TOKEN`:
 
@@ -649,6 +664,10 @@ To have `serve` check the public host as well, forward it and name it:
 ALLOWED_HOSTS=mcp.example.com
 ```
 
+[OAuth sign-in](docs/oauth.md#behind-a-proxy-or-in-a-container) needs the public
+host forwarded as well. `OAUTH_ISSUER=https://mcp.example.com` names it for both,
+so `ALLOWED_HOSTS` can stay empty with the default loopback `LISTEN`.
+
 `$host` leaves the port out, which matches an entry without a port and one for
 port 80 or 443. For an entry with another port, such as `mcp.example.com:8443`,
 forward `$http_host` instead, which keeps it.
@@ -660,8 +679,13 @@ host, or until the proxy sends the upstream address as the `Host`. Request
 bodies over 4 MiB, which earlier versions accepted, now get 413. The management
 API no longer refuses a browser write whose `Origin` does not match the `Host`;
 that rule also refused the UI's own writes behind a TLS-terminating proxy.
+Other sites can no longer show the UI in a frame.
 
 ### Client Examples
+
+A client that supports OAuth needs the address alone; see
+[OAuth sign-in](docs/oauth.md) for Codex, Claude Code and devices without a
+browser. The examples below use a key instead.
 
 **Connect MCP** offers three formats. Set the variable in the **client's**
 environment, not the server's `.env`. Use an MCP access token, never `ADMIN_TOKEN`.
@@ -696,7 +720,7 @@ See [Connect MCP](docs/management-ui.md#connect-mcp) for details.
 }
 ```
 
-**TOML — Codex**:
+**TOML — Codex** with a key (leave `bearer_token_env_var` out to use `codex mcp login`):
 
 ```toml
 [mcp_servers."sql"]
@@ -842,7 +866,7 @@ The admin password, or `ADMIN_TOKEN`, protects the management API; `AUTH_TOKEN` 
 
 **Protect admin credentials like database passwords.** An admin can change the host and test the edited connection with its saved password, or save it for later use at that host. The password stays hidden in the form but is not tied to the original host. To remove it, [replace the connection through the API](docs/management-ui.md#editing-a-saved-connection).
 
-Limit each MCP token to the instances its client needs, so that a leaked token or address exposes those alone.
+Limit each MCP token to the instances its client needs, so that a leaked token or address exposes those alone. Approve an [OAuth request](docs/oauth.md) only if you started it yourself: client names are not verified, and a device code that someone sends you would give them the access.
 
 ## Design
 
@@ -970,7 +994,8 @@ The project uses a conventional Go binary plus internal package layout:
 
 - `internal/instances`: persistent management store and instance administration.
 - `internal/routing`: dynamic multi-instance and fixed-instance MCP gateways.
-- `internal/tokens`: token digests, HTTP authentication, and per-call authorization.
+- `internal/tokens`: token and OAuth grant digests, HTTP authentication, and per-call authorization.
+- `internal/oauth`: OAuth discovery, client registration, logins and device codes.
 - `internal/adminauth`: the admin password, its sessions and `ADMIN_TOKEN`, which protect the management API.
 - `internal/webui`: embedded static assets and SPA handler.
 - `web`: React + Ant Design source and frontend build.

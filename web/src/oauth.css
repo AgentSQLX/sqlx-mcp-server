@@ -1,0 +1,9 @@
+.oauth { max-width: 560px; overflow-wrap: anywhere; }
+.oauth .ant-select { width: 100%; }
+.oauth .ant-alert-message { min-width: 0; }
+.oauth-client { line-height: 1.8; }
+.oauth-client .instance-secondary { display: block; }
+.oauth-code { display: block; font: bold 20px/2 monospace; letter-spacing: .08em; }
+/* The label toggles the switch too: with touch the whole row is the target. */
+.oauth-writes { display: flex; align-items: center; gap: 8px; }
+@media (pointer: coarse) { .oauth-writes { min-height: 44px; margin: 8px 0; } }

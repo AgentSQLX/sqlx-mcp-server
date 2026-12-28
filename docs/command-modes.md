@@ -30,6 +30,7 @@ resolved the configuration.
 | `--auth-token` | `AUTH_TOKEN` | Legacy MCP token with execute permission |
 | `--admin-token` | `ADMIN_TOKEN` | Static management credential for `serve`: at least 16 visible ASCII characters, other than `AUTH_TOKEN`; empty means the admin password chosen in the UI |
 | `--allowed-hosts` | `ALLOWED_HOSTS` | `Host` header values the MCP routes of `serve`, and the setting of the first admin password, accept besides loopback names; see [Host header](#host-header) |
+| `--oauth-issuer` | `OAUTH_ISSUER` | Origin at which MCP clients sign in with OAuth, or `off`; on a loopback listener it defaults to that address. See [`docs/oauth.md`](oauth.md) |
 | `--password-stdin` | none | With `admin reset-password`: set the password to the first line of standard input instead of forgetting it |
 
 Command-line flags win over environment variables. Named databases come from
@@ -63,7 +64,7 @@ loudly instead of silently serving nothing.
 |---|---|
 | 0 | Normal shutdown, `help`, or SIGINT/SIGTERM |
 | 1 | Runtime failure: a store cannot be opened, the listen address is unavailable, the stdio instance is unknown or its database unreachable, `admin reset-password` cannot remove or write the password file |
-| 2 | Invalid command line or environment (unknown command, bad flag, missing DSN where one is required, `DEFAULT_DB` naming no database, data directory is a file, an invalid `ALLOWED_HOSTS` entry); for `admin reset-password --password-stdin`, a password that is missing, too long to be one, or against the rules |
+| 2 | Invalid command line or environment (unknown command, bad flag, missing DSN where one is required, `DEFAULT_DB` naming no database, data directory is a file, an invalid `ALLOWED_HOSTS` entry or `OAUTH_ISSUER`); for `admin reset-password --password-stdin`, a password that is missing, too long to be one, or against the rules |
 
 Configuration errors are printed as `Configuration error: ...`. Runtime errors
 name the step that failed, for example `Management store: ...`,
@@ -79,7 +80,8 @@ it.
   reset-password`.
 - All diagnostics use a `log.Logger` writing to stderr, prefixed with the
   standard date/time.
-- `serve` logs the data directory and the bound address. Databases are
+- `serve` logs the data directory, the bound address and, while OAuth is on, the
+  addresses at which clients sign in. Databases are
   connected on first use, and the connection log masks the DSN.
 - Errors that may echo a DSN are redacted where they are created, so neither
   the operator log nor MCP clients see it (see [Secret handling](#secret-handling)).
@@ -156,6 +158,7 @@ lets an orchestrator keep the container up while an operator repairs a DSN.
 | `/db/{id}/sse` + `/db/{id}/message` | MCP token | One instance, legacy SSE |
 | `/t/{token}/` + any route above | MCP token in the path | The same MCP routes, for clients that take only an address |
 | `/api/admin/status`, `/api/admin/setup`, `/api/admin/login` | none | Admin sign-in: which form to show, choosing the first password, signing in |
+| `/.well-known/oauth-...`, `/register`, `/authorize`, `/device_authorization`, `/token` | none | OAuth sign-in of MCP clients, while it is on; see [`docs/oauth.md`](oauth.md) |
 | `/api/...` | admin session or `ADMIN_TOKEN` | Management API used by the UI, including `/api/admin/logout` and `/api/admin/password` |
 | `/` | none | Embedded management UI |
 
@@ -230,10 +233,15 @@ Both treat the token alike:
   open, including SSE sessions, and a token without execute permission cannot
   run `execute`. Creating the first token also locks out sessions that were
   opened anonymously; their next tool call is refused.
-- While the store has no tokens and `AUTH_TOKEN` is unset, MCP routes accept
-  anonymous requests, and any token in the path. Creating the first token
-  turns authentication on for good; revoking every token does not turn it
-  off.
+- While OAuth is off, the store has no tokens and `AUTH_TOKEN` is unset, MCP
+  routes accept anonymous requests, and any token in the path. Creating the
+  first token or approving the first OAuth login turns authentication on for
+  good; revoking every one does not turn it off. While OAuth is on, a
+  credential is always needed.
+- An OAuth access token (`oa_...`) is valid only in a single `Authorization`
+  header, without `?token=`, and only for the `/mcp` or `/db/{id}/mcp` it was
+  approved for. On these two routes the 401 also names the metadata that OAuth
+  clients start from (`resource_metadata`).
 - `AUTH_TOKEN` is accepted alongside the tokens created in the UI and may run
   `execute`.
 
@@ -260,6 +268,11 @@ simpler rule of its own (see [Admin password](#admin-password)).
   address, needs a loopback `Host` or one of the listed hosts. Loopback names
   are always accepted; name every other host the clients use, IP addresses
   included.
+
+The host of `OAUTH_ISSUER` joins the list: without it, a proxy on the same
+machine that forwards the public `Host`, as OAuth needs, would get a 403 after
+the login. An empty list on a listener that is not loopback stays empty; name the
+host in `ALLOWED_HOSTS` if a proxy reaches such a listener over `127.0.0.1`.
 
 The value is a comma-separated list of host names or IP addresses, each with
 an optional port (IPv6 in brackets with a port: `[2001:db8::1]:8088`). An entry
@@ -463,7 +476,8 @@ that passed authentication see these errors.
 
 - `instances.sqlite`: instances created in the UI and the saved default.
 - `tokens.sqlite`: token digests (never the tokens themselves), the instances
-  each token reaches, and whether authentication has been turned on.
+  each token reaches, the registered OAuth clients and their grants, also as
+  digests, and whether authentication has been turned on.
 - `admin-password.hash`: the argon2id hash of the admin password. It appears
   when the first password is chosen, or by `admin reset-password
   --password-stdin`, not at start. The password is not in it, but the file
@@ -472,7 +486,8 @@ that passed authentication see these errors.
   can delete it.
 
 Back up the directory as a whole. Deleting `tokens.sqlite` drops every token
-and returns MCP routes to anonymous access unless `AUTH_TOKEN` is set.
+and OAuth grant, and returns MCP routes to anonymous access unless `AUTH_TOKEN`
+is set or OAuth is on.
 Deleting `admin-password.hash` forgets the password, and unless `ADMIN_TOKEN` is
 set the next visitor to the UI chooses a new one; `admin reset-password` does
 the same and says what it did.
@@ -559,7 +574,8 @@ other. The routes are assembled by two helpers that the tests use as well:
   token store fails. `routing.WithBasePath` hands it `tokens.PathPrefix`, so
   SSE streams opened under `/t/<token>/` announce their message endpoint
   there.
-- `newManagedHandler(manager, auth, router, guard)` builds the `ServeMux`. It
+- `newManagedHandler(manager, auth, router, guard, origins)` builds the
+  `ServeMux`. `origins` are the addresses of the OAuth issuer, or none. It
   also returns the function that shutdown calls to cancel the GET requests in
   flight, which ends the long-lived streams. It mounts:
   - `/healthz`;
@@ -569,6 +585,8 @@ other. The routes are assembled by two helpers that the tests use as well:
     second `ServeMux` holds:
     - `/api/admin/logout` and `/api/admin/password`;
     - `/api/tokens` on the token store;
+    - `/api/oauth/...`, where an administrator reviews, approves and revokes
+      (`internal/oauth`);
     - `/api/instances`, `/api/settings` and `/api/connection/test` on the
       instance manager. [Editing a saved connection](management-ui.md#editing-a-saved-connection)
       uses `GET /api/instances/{id}/connection`, `PATCH /api/instances/{id}`
@@ -576,7 +594,11 @@ other. The routes are assembled by two helpers that the tests use as well:
       The router handles `/api/instances/{id}/objects` separately through
       calls that cannot run SQL;
     - a JSON 404 for any other `/api/` path;
-  - `/mcp`, `/sse`, `/message` and `/db/` behind `tokens.Middleware`;
+  - while OAuth is on, its metadata, `/register`, `/authorize`,
+    `/device_authorization` and `/token`; while it is off, `/register` alone,
+    which says so;
+  - `/mcp`, `/sse`, `/message` and `/db/` behind
+    `tokens.MiddlewareWithChallenge`;
   - `/t/` behind `tokens.PathMiddleware`, which hands the request to the
     router alone, not back to the mux, so the prefix opens no API route and
     no UI file. A request whose escaped path starts with `/t/` goes to the
@@ -669,7 +691,12 @@ trusted network.
 - `internal/routing/routing_test.go`: gateway and fixed-endpoint routing,
   per-call authorization, SSE message endpoints announced under the base
   path, unknown and failed instances, and DSN secrets kept out of tool errors.
-- `internal/tokens/*_test.go`: the token store, bootstrap, the header and query
+- `cmd/sql-mcp/oauth_test.go`: a complete OAuth login through a proxy that
+  forwards the public host, down to tool calls, a refresh and the revocation;
+  discovery on loopback, and the anonymous start with OAuth off.
+- `internal/oauth/server_test.go`: registration, callbacks, PKCE, scopes, device
+  codes, replay, expiry, rate limits and concurrent decisions.
+- `internal/tokens/*_test.go`: the token store, bootstrap, OAuth grants, the header and query
   middleware, and the path middleware (escaped tokens, malformed paths, wrong
   tokens with a valid one in the header or query, revocation and a closed
   store).

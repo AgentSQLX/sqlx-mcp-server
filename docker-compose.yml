@@ -30,6 +30,9 @@ services:
       # checked. Once set, every request must name a listed host or a loopback
       # name; see README "Reverse proxy".
       - ALLOWED_HOSTS=${ALLOWED_HOSTS:-}
+      # OAuth sign-in needs the address clients use: a public HTTPS origin, or
+      # http://localhost:8088 for clients on this machine. Empty: no OAuth.
+      - OAUTH_ISSUER=${OAUTH_ISSUER:-}
       # Optional multi-database routes:
       # - DB_APP_URL=sqlite:///app/data/app.db
       # - DB_APP_NAME=app-db

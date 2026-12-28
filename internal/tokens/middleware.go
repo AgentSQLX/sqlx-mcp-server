@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -26,6 +27,11 @@ const (
 // flag apply to already-established sessions. The token query parameter is
 // left untouched because SSE transports propagate it to message endpoints.
 func (m *Manager) Middleware(next http.Handler) http.Handler {
+	return m.MiddlewareWithChallenge(next, nil)
+}
+
+// MiddlewareWithChallenge adds resource discovery for supported MCP endpoints.
+func (m *Manager) MiddlewareWithChallenge(next http.Handler, challenge func(*http.Request, bool) string) http.Handler {
 	if next == nil {
 		panic("tokens: Middleware requires a non-nil handler")
 	}
@@ -34,6 +40,13 @@ func (m *Manager) Middleware(next http.Handler) http.Handler {
 		token, presented, err := m.authenticateRequest(ctx, r)
 		cancel()
 		if err != nil {
+			if errors.Is(err, ErrUnauthorized) && challenge != nil {
+				if challenge := challenge(r, presented); challenge != "" {
+					w.Header().Set("WWW-Authenticate", challenge)
+					writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+					return
+				}
+			}
 			writeAuthFailure(w, err, presented)
 			return
 		}
@@ -55,8 +68,18 @@ func (m *Manager) authenticateRequest(ctx context.Context, r *http.Request) (tok
 
 	var firstErr error
 	for _, candidate := range candidates {
-		_, err := m.authenticate(ctx, candidate)
+		p, err := m.authenticate(ctx, candidate)
 		if err == nil {
+			if p.resource != "" {
+				// A grant is valid for one endpoint of this server, and only in
+				// the header, never in or next to a credential in the URL.
+				bearer, ok := bearerToken(r.Header.Get("Authorization"))
+				if !ok || bearer != candidate || len(r.Header.Values("Authorization")) != 1 ||
+					r.URL.Query().Has(queryTokenName) ||
+					!slices.Contains(m.oauthOrigins, strings.TrimSuffix(p.resource, r.URL.EscapedPath())) {
+					return "", true, ErrUnauthorized
+				}
+			}
 			return candidate, true, nil
 		}
 		if !errors.Is(err, ErrUnauthorized) {

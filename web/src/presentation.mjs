@@ -36,3 +36,21 @@ export function statusView(instance, tested) {
       return { kind: "unknown", label: "Not tested" };
   }
 }
+
+// instanceOptions lists instances for a picker by name. Where a name repeats,
+// the type and address follow it, and the ID when even those are the same: a
+// permission must not go to the wrong database.
+export function instanceOptions(instances) {
+  const place = (i) => {
+    const host = i.host?.includes(":") ? `[${i.host}]` : i.host;
+    const server = host && (i.port ? `${host}:${i.port}` : host);
+    return [i.dialect, [server, i.database].filter(Boolean).join("/")].filter(Boolean).join(" · ");
+  };
+  const count = (list, value) => list.filter((x) => x === value).length;
+  const names = instances.map((i) => i.name || i.id);
+  const full = instances.map((i, n) => [names[n], place(i)].filter(Boolean).join(" · "));
+  return instances.map((i, n) => ({
+    value: i.id,
+    label: count(names, names[n]) === 1 ? names[n] : count(full, full[n]) === 1 ? full[n] : `${full[n]} · ${i.id}`,
+  }));
+}

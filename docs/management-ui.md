@@ -128,7 +128,8 @@ locally. The browser does not verify that the pasted key belongs to the record.
 JSON and TOML use `/mcp` or `/db/ID/mcp` on the browser's origin without a key
 in the URL. Follow the [MCP Bearer header convention](https://modelcontextprotocol.io/specification/latest/basic/authorization#access-token-usage)
 on every request, including the legacy SSE GET and each POST to its announced
-message endpoint. This is a pre-issued key, not OAuth discovery or login. Path
+message endpoint. This is a pre-issued key; a client that signs in with
+[OAuth](oauth.md) needs the address alone. Path
 and query credentials are compatibility features. The UI requires HTTPS for
 Bearer exports except on loopback; forward `Authorization` through the proxy
 and keep it out of logs.
@@ -150,8 +151,14 @@ tokens limited to that ID reach the environment's database.
 
 Execute-disabled tokens cannot call `execute`; database account privileges
 remain the real read/write boundary. Revocation applies to later calls on existing sessions, including SSE.
-Revoking the last token does not restore anonymous access. AUTH_TOKEN remains a
+Revoking the last token or OAuth grant does not restore anonymous access. AUTH_TOKEN remains a
 legacy execute-enabled credential. Stdio has no HTTP-token requirement.
+
+**OAuth grants**, on the same page, lists the applications and devices that an
+administrator approved, with their instances, permission and dates, and revokes
+them one by one. Their credentials are never shown. **Enter device code** opens
+the page for a device that signs in with a code. [OAuth sign-in](oauth.md) describes
+both, and when they are available.
 
 Table groups are naming heuristics, not proof of native partitions or identical
 schemas. Expand a group to choose a real object for schema inspection. Pagination

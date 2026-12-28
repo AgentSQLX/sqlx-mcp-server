@@ -12,6 +12,7 @@ import (
 
 	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
 	sqlmcp "github.com/longkeyy/sqlx-mcp-server/internal/server"
+	"github.com/longkeyy/sqlx-mcp-server/internal/version"
 )
 
 const (
@@ -140,7 +141,7 @@ func fixedTools() []mcp.Tool {
 // Discovery and every tool call resolve the registry at call time, so no
 // database connection exists until a client targets an instance.
 func (r *Router) buildUnifiedServer() *mcpserver.MCPServer {
-	s := mcpserver.NewMCPServer("sqlx-mcp-gateway", "1.0.0")
+	s := mcpserver.NewMCPServer("sqlx-mcp-gateway", version.Number())
 	s.AddTool(mcp.NewTool(toolListInstances,
 		mcp.WithDescription("List the database instances available through this gateway. Returns IDs, names, dialects (with MySQL or PostgreSQL compatibility for derived engines), memos and availability. Credentials and DSNs are never exposed."),
 	), r.listInstancesHandler)
@@ -156,7 +157,7 @@ func (r *Router) buildUnifiedServer() *mcpserver.MCPServer {
 // buildFixedServer creates the server for /db/{id}/... The instance is bound to
 // the URL, so the schemas have no selector and supplying one is rejected.
 func (r *Router) buildFixedServer(id string) *mcpserver.MCPServer {
-	s := mcpserver.NewMCPServer("sqlx-mcp-gateway", "1.0.0", mcpserver.WithToolFilter(r.describeFixedTools(id)))
+	s := mcpserver.NewMCPServer("sqlx-mcp-gateway", version.Number(), mcpserver.WithToolFilter(r.describeFixedTools(id)))
 	for _, tool := range fixedTools() {
 		name := tool.Name
 		s.AddTool(tool, func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {

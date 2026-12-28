@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/longkeyy/sqlx-mcp-server/internal/instances"
+	"github.com/longkeyy/sqlx-mcp-server/internal/version"
 )
 
 // TestMain runs the package's tests from an empty working directory. With
@@ -256,6 +257,26 @@ func parseStdioResponses(t *testing.T, stdout string) map[float64]map[string]any
 		t.Fatal(err)
 	}
 	return responses
+}
+
+// Every MCP server names the release it belongs to, not a constant.
+func TestServersReportTheVersion(t *testing.T) {
+	handler := newTestManagedHandler(t, "key", markerDatabase(t, "app"))
+	for _, path := range []string{"/mcp", "/db/app/mcp"} {
+		client := &mcpClient{handler: handler, path: path, token: "key"}
+		reply := client.call(t, "initialize", map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "test", "version": "1"}})
+		info := reply["result"].(map[string]any)["serverInfo"].(map[string]any)
+		if info["version"] != version.Number() {
+			t.Errorf("%s: version %v, want %s", path, info["version"], version.Number())
+		}
+	}
+}
+
+func TestRunVersion(t *testing.T) {
+	result := runOnce(t, []string{"version"}, nil, nil)
+	if want := "sql-mcp " + version.String() + "\n"; result.code != exitOK || result.stdout != want || result.stderr != "" {
+		t.Fatalf("version: code=%d stdout=%q stderr=%q, want %q", result.code, result.stdout, result.stderr, want)
+	}
 }
 
 func TestRunHelpExitsZeroWithUsage(t *testing.T) {

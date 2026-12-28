@@ -15,6 +15,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -29,6 +30,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/longkeyy/sqlx-mcp-server/internal/config"
+	"github.com/longkeyy/sqlx-mcp-server/internal/version"
 )
 
 // Process exit codes are part of the command contract: 2 means the operator
@@ -56,7 +58,8 @@ func main() {
 
 // run executes one complete lifecycle and returns the process exit code.
 // All diagnostic output goes to stderr; stdout is reserved for MCP JSON-RPC in
-// stdio mode (usage text and the result of an admin command are the exceptions).
+// stdio mode (usage text, the version and the result of an admin command are the
+// exceptions).
 func run(ctx context.Context, args []string, env map[string]string, stdin io.Reader, stdout, stderr io.Writer) int {
 	logger := log.New(stderr, "", log.LstdFlags)
 
@@ -71,6 +74,10 @@ func run(ctx context.Context, args []string, env map[string]string, stdin io.Rea
 		}
 	}
 	cfg, err := config.ParseArgs(args, env)
+	if errors.Is(err, config.ErrVersion) {
+		fmt.Fprintln(stdout, "sql-mcp", version.String())
+		return exitOK
+	}
 	if errors.Is(err, config.ErrHelp) {
 		config.Usage(stdout)
 		return exitOK

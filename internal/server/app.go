@@ -11,6 +11,7 @@ import (
 
 	"github.com/longkeyy/sqlx-mcp-server/internal/config"
 	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
+	"github.com/longkeyy/sqlx-mcp-server/internal/version"
 )
 
 type AppServer struct {
@@ -87,7 +88,7 @@ func (a *AppServer) buildMCPServer() *mcpserver.MCPServer {
 	}
 	instanceName += " 🚀"
 
-	s := mcpserver.NewMCPServer(instanceName, "1.0.0")
+	s := mcpserver.NewMCPServer(instanceName, version.Number())
 
 	current := " " + DatabaseContext{
 		InstanceID: a.id,

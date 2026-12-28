@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -265,7 +266,8 @@ func TestRefreshScope(t *testing.T) {
 	}
 }
 
-// A client that names no scope gets the default one the challenge announces.
+// A client that names no scope gets what it registered, else what the challenge
+// announces. offline_access counts only with the refresh grant.
 func TestDefaultScope(t *testing.T) {
 	f := newFixture(t)
 	q := authQuery(f.client())
@@ -274,10 +276,24 @@ func TestDefaultScope(t *testing.T) {
 	if p["offline"] != true || p["allow_execute"] != false {
 		t.Fatal(p)
 	}
-	id := f.call("/register", map[string]any{"redirect_uris": []string{callback}}, 201)["client_id"].(string)
-	q.Set("client_id", id)
-	if p := f.call("/api/oauth/pending", map[string]string{"request_id": f.start(q)}, 200); p["offline"] != false || p["lifetime"] != float64(3600) {
-		t.Fatal("no refresh token for a client that cannot use one")
+	register := func(metadata map[string]any) {
+		metadata["redirect_uris"] = []string{callback}
+		q.Set("client_id", f.call("/register", metadata, 201)["client_id"].(string))
+	}
+	register(map[string]any{"scope": "mcp:read", "grant_types": []string{codeGrant, refreshGrant}})
+	if p := f.call("/api/oauth/pending", map[string]string{"request_id": f.start(q)}, 200); p["offline"] != true || p["allow_execute"] != false {
+		t.Fatal("registered for reading:", p)
+	}
+	// Without the refresh grant there is no refresh token, and a scope that was
+	// copied from the challenge is no error.
+	for _, metadata := range []map[string]any{{}, {"scope": "mcp:read"}} {
+		register(metadata)
+		for _, scope := range []string{"", defaultScope} {
+			q.Set("scope", scope)
+			if p := f.call("/api/oauth/pending", map[string]string{"request_id": f.start(q)}, 200); p["offline"] != false || p["lifetime"] != float64(3600) {
+				t.Fatal("no refresh token for a client that cannot use one:", p)
+			}
+		}
 	}
 }
 
@@ -454,11 +470,15 @@ func TestGrantLifecycleAndLimits(t *testing.T) {
 }
 
 // Requests that nobody answers make room for new ones. An approved one waits
-// for its client.
+// for its client. The table is larger than one address can fill in the time a
+// request waits, at the rate it is allowed.
 func TestPendingRequestsMakeRoom(t *testing.T) {
 	f := newFixture(t)
 	now := time.Now()
 	f.now = func() time.Time { return now }
+	if oneAddress := (60 + 30) * int(consentTTL/time.Minute); maxPending <= oneAddress {
+		t.Fatalf("one address can fill the table: %d requests, room for %d", oneAddress, maxPending)
+	}
 	id := f.client()
 	form := url.Values{"client_id": {id}, "resource": {resource}}
 	codes := f.call("/device_authorization", form, 200)
@@ -467,24 +487,63 @@ func TestPendingRequestsMakeRoom(t *testing.T) {
 	now = now.Add(time.Second)
 	first := f.start(authQuery(id))
 	for i := range maxPending {
-		now = now.Add(time.Second) // also keeps clear of the rate limit
-		if last := f.start(authQuery(id)); i == maxPending-1 {
-			f.call("/api/oauth/pending", map[string]string{"request_id": last}, 200)
+		a := &interaction{review: review{RequestID: strconv.Itoa(i), ExpiresAt: now.Add(consentTTL + time.Duration(i))}}
+		if !f.save(a) {
+			t.Fatal("a full table refused a new request")
 		}
 	}
 	if len(f.pending) != maxPending {
 		t.Fatal(len(f.pending), "requests are waiting")
 	}
 	f.call("/api/oauth/pending", map[string]string{"request_id": first}, 400)
+	f.call("/api/oauth/pending", map[string]string{"request_id": strconv.Itoa(maxPending - 1)}, 200)
 	form = url.Values{"client_id": {id}, "resource": {resource}, "grant_type": {deviceGrant}, "device_code": {codes["device_code"].(string)}}
 	f.call("/token", form, 200)
+}
+
+// Behind a proxy every client has the proxy's address. A stranger there must
+// not stop the others from renewing, and a full limiter must not either.
+func TestLimitsSpareOtherClients(t *testing.T) {
+	f := newFixture(t)
+	now := time.Now()
+	f.now = func() time.Time { return now }
+	id := f.client()
+	u, _ := url.Parse(f.decide(f.start(authQuery(id)), true)["redirect_uri"].(string))
+	pair := f.call("/token", url.Values{"client_id": {id}, "grant_type": {codeGrant}, "resource": {resource}, "code": {u.Query().Get("code")}, "code_verifier": {verifier}, "redirect_uri": {callback}}, 200)
+	for range 1000 {
+		f.request("/token", url.Values{"grant_type": {refreshGrant}}, 400)
+	}
+	f.call("/token", url.Values{"client_id": {id}, "grant_type": {refreshGrant}, "resource": {resource}, "refresh_token": {pair["refresh_token"].(string)}}, 200)
+	clear(f.limits)
+	for i := range maxLimits {
+		f.limits[strconv.Itoa(i)] = window{until: now.Add(time.Minute), count: 1}
+	}
+	f.client() // an address that the limiter has not seen
+	if len(f.limits) > maxLimits {
+		t.Fatal("the limiter grew to", len(f.limits))
+	}
+}
+
+// An approval just before the end still reaches the device at its next poll.
+func TestLateDeviceApproval(t *testing.T) {
+	f := newFixture(t)
+	now := time.Now()
+	f.now = func() time.Time { return now }
+	id := f.client()
+	codes := f.call("/device_authorization", url.Values{"client_id": {id}, "resource": {resource}}, 200)
+	now = now.Add(consentTTL - 2*time.Second)
+	f.decide(f.call("/api/oauth/pending", map[string]any{"user_code": codes["user_code"]}, 200)["request_id"].(string), true)
+	now = now.Add(pollInterval)
+	f.call("/token", url.Values{"client_id": {id}, "resource": {resource}, "grant_type": {deviceGrant}, "device_code": {codes["device_code"].(string)}}, 200)
 }
 
 func TestNoScopeOrClientEscalation(t *testing.T) {
 	f := newFixture(t)
 	id := f.call("/register", map[string]any{"scope": "mcp:read", "redirect_uris": []string{callback}}, 201)["client_id"].(string)
 	f.request("/device_authorization", url.Values{"client_id": {id}, "resource": {resource}}, 400)
-	f.request("/authorize?"+authQuery(id).Encode(), nil, 400)
+	q := authQuery(id)
+	q.Set("scope", "mcp:read mcp:write") // more than it registered
+	f.request("/authorize?"+q.Encode(), nil, 400)
 	for _, form := range []url.Values{{"resource": {resource}}, {"client_id": {id}, "resource": {resource}, "grant_type": {"password"}}, {"resource": {resource}, "client_id": {id}, "grant_type": {refreshGrant}}, {"resource": {resource}, "client_id": {id}, "grant_type": {codeGrant}}, {"resource": {resource}, "client_id": {id}, "client_secret": {"unsupported"}}} {
 		f.request("/token", form, 400)
 	}

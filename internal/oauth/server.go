@@ -31,6 +31,7 @@ const (
 	deviceGrant  = "urn:ietf:params:oauth:grant-type:device_code"
 	defaultScope = "mcp:read offline_access"
 	maxBody      = 16 << 10
+	maxLimits    = 4096
 )
 
 var (
@@ -189,21 +190,22 @@ func (s *Server) allow(w http.ResponseWriter, r *http.Request, limit int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	win := s.limits[key]
+	win, known := s.limits[key]
 	if !now.Before(win.until) {
-		if len(s.limits) >= 4096 {
-			for k, entry := range s.limits {
-				if !now.Before(entry.until) {
-					delete(s.limits, k)
-				}
-			}
-		}
 		win = window{until: now.Add(time.Minute)}
 	}
-	if win.count >= limit || (win.count == 0 && len(s.limits) >= 4096) {
+	if win.count >= limit {
 		w.Header().Set("Retry-After", "60")
 		fail(w, 429, "temporarily_unavailable", "Too many requests. Try again in a minute.")
 		return false
+	}
+	// A full table forgets some entry rather than refuse every new address,
+	// which would let whoever has many addresses lock everyone else out.
+	if !known && len(s.limits) >= maxLimits {
+		for k := range s.limits {
+			delete(s.limits, k)
+			break
+		}
 	}
 	win.count++
 	s.limits[key] = win

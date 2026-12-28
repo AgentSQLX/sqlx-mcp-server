@@ -256,3 +256,27 @@ func TestOAuthRegistrationsMakeRoom(t *testing.T) {
 		}
 	}
 }
+
+// Some clients keep their ID for good and never register again, so a
+// registration that an administrator approved outlasts the others.
+func TestOAuthApprovedRegistrationStays(t *testing.T) {
+	m := oauthStore(t, t.TempDir())
+	ctx := t.Context()
+	for _, id := range []string{"client", "stranger"} {
+		if err := m.SaveOAuthClient(ctx, id, []byte("{}")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	approved(t, m, testIssuer+"/mcp") // of the client "client"
+	later := int64(200 * 24 * time.Hour / time.Second)
+	if _, err := m.store.db.Exec(`UPDATE oauth_clients SET expires=expires-?`, later); err != nil {
+		t.Fatal(err)
+	}
+	m.EnableOAuth("https://renamed.example")
+	if _, err := m.OAuthClient(ctx, "client"); err != nil {
+		t.Fatal("approved client, months later and under a new name of the server:", err)
+	}
+	if _, err := m.OAuthClient(ctx, "stranger"); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal("unapproved registration:", err)
+	}
+}

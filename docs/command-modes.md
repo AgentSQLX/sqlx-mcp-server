@@ -271,7 +271,8 @@ simpler rule of its own (see [Admin password](#admin-password)).
 
 The host of `OAUTH_ISSUER` joins the list: without it, a proxy on the same
 machine that forwards the public `Host`, as OAuth needs, would get a 403 after
-the login. An empty list on a listener that is not loopback stays empty.
+the login. An empty list on a listener that is not loopback stays empty; name the
+host in `ALLOWED_HOSTS` if a proxy reaches such a listener over `127.0.0.1`.
 
 The value is a comma-separated list of host names or IP addresses, each with
 an optional port (IPv6 in brackets with a port: `[2001:db8::1]:8088`). An entry

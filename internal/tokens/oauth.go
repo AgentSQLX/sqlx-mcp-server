@@ -38,6 +38,8 @@ const (
 	accessLifetime = time.Hour
 	grantLifetime  = 30 * 24 * time.Hour
 	maxClients     = 4096
+	// A registration lasts 90 days, or this long once it has been approved.
+	approvedClientLifetime = 10 * 365 * 24 * time.Hour
 )
 
 // OAuthLifetime is how long a grant lasts from its exchange, with a refresh
@@ -60,10 +62,10 @@ func (m *Manager) EnableOAuth(origins ...string) {
 	}
 }
 
-// SaveOAuthClient stores a registration for 90 days. Anyone may register, so the
-// table is bounded: a full one drops its oldest entries, which keeps strangers
-// from locking new clients out. A dropped client registers again at its next
-// login; its grants do not depend on the entry.
+// SaveOAuthClient stores a registration. Anyone may register, so the table is
+// bounded: a full one drops the entries that expire first, never approved ones
+// before the others, which keeps strangers from locking new clients out. Grants
+// do not depend on the entry.
 func (m *Manager) SaveOAuthClient(ctx context.Context, id string, metadata []byte) error {
 	tx, err := m.store.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -83,9 +85,12 @@ func (m *Manager) SaveOAuthClient(ctx context.Context, id string, metadata []byt
 	return tx.Commit()
 }
 
+// OAuthClient returns a registration. It grants nothing, so it holds under
+// whatever name the server is reached: clients that keep their ID do not notice
+// a change of the issuer.
 func (m *Manager) OAuthClient(ctx context.Context, id string) ([]byte, error) {
 	var data []byte
-	err := m.store.db.QueryRowContext(ctx, `SELECT metadata FROM oauth_clients WHERE id=? AND issuer=? AND expires>?`, id, m.oauthIssuer, time.Now().Unix()).Scan(&data)
+	err := m.store.db.QueryRowContext(ctx, `SELECT metadata FROM oauth_clients WHERE id=? AND expires>?`, id, time.Now().Unix()).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthorized
 	}
@@ -146,6 +151,10 @@ func (m *Manager) ApproveOAuth(ctx context.Context, g OAuthGrant, until time.Tim
 		}
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO settings(key,value) VALUES(?,'1') ON CONFLICT(key) DO UPDATE SET value='1'`, settingAuthEnabled); err != nil {
+		return OAuthGrant{}, err
+	}
+	// Some clients never register again: keep the one that was just approved.
+	if _, err = tx.ExecContext(ctx, `UPDATE oauth_clients SET expires=? WHERE id=?`, g.CreatedAt.Add(approvedClientLifetime).Unix(), g.ClientID); err != nil {
 		return OAuthGrant{}, err
 	}
 	return g, tx.Commit()

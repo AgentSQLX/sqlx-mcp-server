@@ -666,7 +666,7 @@ ALLOWED_HOSTS=mcp.example.com
 
 [OAuth sign-in](docs/oauth.md#behind-a-proxy-or-in-a-container) needs the public
 host forwarded as well. `OAUTH_ISSUER=https://mcp.example.com` names it for both,
-so `ALLOWED_HOSTS` can stay empty.
+so `ALLOWED_HOSTS` can stay empty with the default loopback `LISTEN`.
 
 `$host` leaves the port out, which matches an entry without a port and one for
 port 80 or 443. For an entry with another port, such as `mcp.example.com:8443`,

@@ -21,7 +21,8 @@ const (
 	consentTTL   = 10 * time.Minute
 	codeTTL      = time.Minute
 	pollInterval = 5 * time.Second
-	maxPending   = 512
+	// More than one address can fill at its rate before a request expires.
+	maxPending = 4096
 )
 
 // The browser sees only this projection, never the code used to poll or the
@@ -80,12 +81,13 @@ func (s *Server) begin(w http.ResponseWriter, r *http.Request, p url.Values, gra
 		fail(w, 400, "invalid_target", "The resource must be "+issuer+"/mcp or "+issuer+"/db/ID/mcp")
 		return nil
 	}
+	// A client that names no scope asks for what it registered, else to read.
 	scope := p.Get("scope")
 	if scope == "" {
-		scope = "mcp:read"
-		if slices.Contains(c.Grants, refreshGrant) {
-			scope = defaultScope
+		if scope = c.Scope; scope == "" {
+			scope = "mcp:read"
 		}
+		scope += " offline_access"
 	}
 	if !validScope(scope) {
 		fail(w, 400, "invalid_scope")
@@ -95,7 +97,7 @@ func (s *Server) begin(w http.ResponseWriter, r *http.Request, p url.Values, gra
 	if c.Scope != "" {
 		registered := strings.Fields(c.Scope)
 		for _, v := range scopes {
-			if !slices.Contains(registered, v) {
+			if v != "offline_access" && !slices.Contains(registered, v) {
 				fail(w, 400, "invalid_scope")
 				return nil
 			}
@@ -105,11 +107,9 @@ func (s *Server) begin(w http.ResponseWriter, r *http.Request, p url.Values, gra
 		fail(w, 400, "invalid_scope")
 		return nil
 	}
-	offline := slices.Contains(scopes, "offline_access")
-	if offline && !slices.Contains(c.Grants, refreshGrant) {
-		fail(w, 400, "invalid_scope")
-		return nil
-	}
+	// A refresh token needs the refresh grant. Without it the request is not an
+	// error: the client gets none, and the token reply says what was granted.
+	offline := slices.Contains(scopes, "offline_access") && slices.Contains(c.Grants, refreshGrant)
 	now := s.now().UTC()
 	a := &interaction{issuer: issuer, review: review{RequestID: rand.Text(), ClientID: c.ID, ClientName: c.Name, Resource: resource, Instance: id, AllowExecute: slices.Contains(scopes, "mcp:write"), Offline: offline, Lifetime: int64(tokens.OAuthLifetime(offline) / time.Second), ExpiresAt: now.Add(consentTTL)}}
 	if grant == codeGrant {
@@ -318,9 +318,11 @@ func (s *Server) resolve(r *http.Request, d decision) (string, error) {
 		if (d.AllowExecute && !a.AllowExecute) || len(d.Instances) == 0 || (a.Instance != "" && !slices.Equal(d.Instances, []string{a.Instance})) {
 			return "", tokens.ErrForbidden
 		}
-		until := a.ExpiresAt
-		if !a.device {
-			until = s.now().UTC().Add(codeTTL)
+		// The client has a minute to collect what was approved. A device polls
+		// for it, and may do so after an approval just before the end.
+		until := s.now().UTC().Add(codeTTL)
+		if a.device && a.ExpiresAt.After(until) {
+			until = a.ExpiresAt
 		}
 		g, err := s.store.ApproveOAuth(r.Context(), tokens.OAuthGrant{ClientID: a.ClientID, ClientName: a.ClientName, Resource: a.Resource, Device: a.device, Instances: d.Instances, AllowExecute: d.AllowExecute}, until)
 		if err != nil {
@@ -392,10 +394,10 @@ func (s *Server) redeem(p url.Values, device bool) (string, bool, string) {
 	return "", false, unknown
 }
 
+// token has no rate limit: its secrets are too long to guess, and behind a
+// proxy, where all clients share one address, a limit would let a stranger stop
+// everyone from renewing. A device that polls too fast is told to slow down.
 func (s *Server) token(w http.ResponseWriter, r *http.Request, issuer string) {
-	if !s.allow(w, r, 240) {
-		return
-	}
 	p := params(w, r)
 	if p == nil {
 		return

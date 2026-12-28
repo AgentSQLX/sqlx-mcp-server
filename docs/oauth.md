@@ -102,7 +102,10 @@ not 443:
         proxy_set_header Host $host;
 ```
 
-The host of the issuer needs no entry in `ALLOWED_HOSTS`. Administrators open the
+With a loopback `LISTEN`, the default, the host of the issuer needs no entry in
+`ALLOWED_HOSTS`. With another one, such as `:8088`, name it there if a proxy on
+the same machine connects over `127.0.0.1`, or the MCP routes answer
+`403 invalid Host header` after the login. Administrators open the
 approval page at the same address, so the UI has to be reachable there as well.
 
 For a container used from its own host:
@@ -146,7 +149,7 @@ access. Their names are not verified; the approval page says so.
 - PKCE with S256 and the `resource` parameter are required.
 - Client ID metadata documents are not supported.
 
-Tested with Codex 0.179.0, Claude Code 2.1.352 and `mcp-remote` 0.19.1.
+Tested with Codex 0.180.0, Claude Code 2.1.352 and `mcp-remote` 0.19.1.
 
 ## Endpoints
 
@@ -164,12 +167,16 @@ Tested with Codex 0.179.0, Claude Code 2.1.352 and `mcp-remote` 0.19.1.
 
 A request waits 10 minutes for an answer, and an authorization code is valid for
 one minute. A restart of the server drops both; completed logins survive it.
-Requests are limited per client address.
+Registrations and new logins are limited per client address, and behind a proxy
+all clients share one, so limit at the proxy too where strangers can reach it.
+Token requests are not limited: the secrets are too long to guess.
 
 ## Storage
 
 `tokens.sqlite` holds digests of the credentials, never the credentials, next to
-the registered clients (for 90 days) and the grants. Grants belong to the issuer:
+the registered clients and the grants. A registration lasts 90 days; one that an
+administrator has approved is kept, because some clients never register again.
+Grants belong to the issuer:
 after a change of `OAUTH_ISSUER`, or of the port of a loopback listener, clients
 sign in again. Earlier versions refuse to open the upgraded store, so back up the
 data directory before an upgrade.
@@ -182,4 +189,5 @@ data directory before an upgrade.
 | `OAuth is off on this server` | The listener is not loopback and `OAUTH_ISSUER` is not set. |
 | `Use the address …`, or `Protected resource … does not match expected …` | The client uses another name for the server than `OAUTH_ISSUER`. |
 | `invalid_redirect_uri` | The client offers no loopback callback. |
+| `invalid_client` | The server does not know the client's saved registration, such as after an older data directory was restored. Delete the client's saved login, `~/.mcp-auth` for `mcp-remote`, and sign in again. |
 | `Unknown or expired request` | The request is older than 10 minutes, was answered already, or the server was restarted. Start the login again. |

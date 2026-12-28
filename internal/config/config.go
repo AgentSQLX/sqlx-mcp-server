@@ -42,6 +42,8 @@ type AppConfig struct {
 	// optional port. Empty keeps the library default, which only checks a
 	// connection that arrives on a loopback address. Only serve uses it.
 	AllowedHosts []string
+	// OAuthIssuer is the public origin, "off", or empty for loopback discovery.
+	OAuthIssuer string
 	// DataDir is the cleaned --data-dir/DATA_DIR value. Parsing never touches
 	// the filesystem; call PrepareDataDir before using it.
 	DataDir string

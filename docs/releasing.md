@@ -10,9 +10,13 @@ From a clean checkout of the commit to release, with Go 1.26+, Node 24, Bash,
 `tar` and `zip`:
 
 ```bash
-make release VERSION=v1.0.0
+GOTOOLCHAIN=go1.26.12 make release VERSION=v1.0.0
 (cd dist && shasum -a 256 -c SHA256SUMS)
 ```
+
+Build with the Go release line that `go.mod` names, as CI and the image do, at its
+latest patch. A newer line can raise the oldest system that the binaries run on:
+Go 1.26 builds for macOS 12 and later, Go 1.27 for macOS 13 and later.
 
 This rebuilds the UI and writes one archive for Linux, macOS (`darwin`) and Windows on
 `amd64` and `arm64`, built without CGO, plus `SHA256SUMS`. Each holds `sql-mcp`

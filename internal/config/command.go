@@ -45,6 +45,10 @@ const (
 // successfully. It is returned for `help`, `-h` and `--help`.
 var ErrHelp = errors.New("help requested")
 
+// ErrVersion signals the same for the version. It is returned for `version`
+// and `--version`.
+var ErrVersion = errors.New("version requested")
+
 // ParseArgs resolves the command, flags and environment into an AppConfig.
 //
 // Supported forms:
@@ -53,6 +57,7 @@ var ErrHelp = errors.New("help requested")
 //	sql-mcp stdio [flags]            stdio; ignores --listen and LISTEN
 //	sql-mcp serve [flags]            UI, API and MCP over HTTP; defaults to 127.0.0.1:8088
 //	sql-mcp admin reset-password [flags]  forget the admin password, or set a new one
+//	sql-mcp version | --version      the release this binary was built from
 //	sql-mcp help | -h | --help       usage
 //
 // Flags may appear before or after the command. Parsing performs no I/O: the
@@ -72,11 +77,15 @@ func ParseArgs(args []string, env map[string]string) (*AppConfig, error) {
 	flags.StringVar(&values.adminToken, "admin-token", "", "Management API token")
 	flags.StringVar(&values.allowedHosts, "allowed-hosts", "", "Host headers the MCP routes accept besides loopback names")
 	flags.StringVar(&values.oauthIssuer, "oauth-issuer", "", "OAuth public origin, or off")
+	flags.BoolVar(&values.version, "version", false, "Print the version")
 	flags.BoolVar(&values.passwordStdin, "password-stdin", false, "Read the new admin password from standard input")
 
 	cmd, err := parseCommand(flags, args)
 	if err != nil {
 		return nil, err
+	}
+	if values.version {
+		return nil, ErrVersion
 	}
 	mode, explicitStdio := cmd.mode, cmd.explicitStdio
 	if mode == ModeAdmin && cmd.adminAction == "" {
@@ -260,6 +269,8 @@ func parseCommand(flags *flag.FlagSet, args []string) (command, error) {
 				cmd.mode = ModeAdmin
 			case "help":
 				return command{}, ErrHelp
+			case "version":
+				return command{}, ErrVersion
 			default:
 				return command{}, fmt.Errorf("unknown command %q; run \"sql-mcp help\" for usage", word)
 			}
@@ -324,6 +335,7 @@ type flagValues struct {
 	oauthIssuer  string
 
 	passwordStdin bool
+	version       bool
 }
 
 func firstNonEmpty(values ...string) string {
@@ -352,6 +364,7 @@ Usage:
   sql-mcp admin reset-password [flags]
                             Forget the admin password, so that the next visit to the
                             management UI chooses a new one (see --password-stdin)
+  sql-mcp version           Print the version
   sql-mcp help              Show this help
 
 Flags:

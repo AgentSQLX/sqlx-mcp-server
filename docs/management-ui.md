@@ -1,7 +1,7 @@
 # Management UI and multi-instance MCP
 
-Build with `make build` (Go 1.26+, Node 22.22+). `make release` embeds the same UI
-into each platform binary. `docker build -t sqlx-mcp .` builds frontend assets in
+Build with `make build` (Go 1.26+, Node 24). `make release` embeds the same UI
+into each platform binary (see [Releasing](releasing.md)). `docker build -t sqlx-mcp .` builds frontend assets in
 a separate Node stage; runtime needs neither Node nor external static files.
 
 Run `dist/sql-mcp serve --listen 127.0.0.1:8088 --data-dir ./data` and open the

@@ -1,0 +1,150 @@
+name: Docker
+
+on:
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release to build again, such as v1.0.0
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # Unlike the default shell, this one also fails on a broken pipeline.
+    shell: bash
+
+env:
+  STABLE: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+
+jobs:
+  pr:
+    name: Build Linux images
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+
+  release:
+    name: Find the release
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.find.outputs.tag }}
+      sha: ${{ steps.find.outputs.sha }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          if [[ ! $TAG =~ $STABLE ]]; then
+            echo '::notice::Only releases named vMAJOR.MINOR.PATCH get an image.'
+            exit 0
+          fi
+          # Fails for a draft, so nothing unpublished can be built.
+          prerelease=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .prerelease)
+          if [[ $prerelease != false ]]; then
+            echo '::notice::Prereleases get no image.'
+            exit 0
+          fi
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)
+          if [[ $GITHUB_EVENT_NAME == release && $sha != "$GITHUB_SHA" ]]; then
+            echo '::error::The tag no longer names the commit that was released.'
+            exit 1
+          fi
+          printf 'tag=%s\nsha=%s\n' "$TAG" "$sha" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish to GHCR
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      # One at a time, so that "latest" cannot go backwards. Every release waits
+      # its turn; the default would keep only the newest one waiting.
+      group: ghcr-publish
+      queue: max
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      SHA: ${{ needs.release.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          persist-credentials: false
+      - name: Name the image
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ env.TAG }}
+          tags: ${{ env.IMAGE }}:${{ env.TAG }}
+          labels: |
+            org.opencontainers.image.title=sql-mcp
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.SHA }}
+            org.opencontainers.image.version=${{ env.TAG }}
+            org.opencontainers.image.licenses=MIT
+      - name: Check the image and move latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          index=$RUNNER_TEMP/index.json
+          check() {
+            docker buildx imagetools inspect --raw "$IMAGE:$1" > "$index"
+            echo "${DIGEST#sha256:}  $index" | sha256sum --check --quiet
+          }
+          check "$TAG"
+          platforms=$(jq -r '[.manifests[].platform | select(.os == "linux") | .architecture] | sort | join(" ")' "$index")
+          if [[ $platforms != 'amd64 arm64' ]]; then
+            echo "::error::$IMAGE:$TAG has the platforms: $platforms"
+            exit 1
+          fi
+
+          # "latest" on GitHub can name a backport, so the tag also has to be the
+          # highest stable version. Building an old release again leaves it alone.
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          highest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' | grep -E "$STABLE" | sort -V | tail -n 1)
+          if [[ $TAG == "$newest" && $TAG == "$highest" ]]; then
+            docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
+            check latest
+            echo "$IMAGE:latest is $TAG"
+          else
+            echo "latest stays with $newest"
+          fi

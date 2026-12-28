@@ -13,6 +13,7 @@ sql-mcp stdio [flags]     stdio; never opens a listener, ignores --listen and LI
 sql-mcp serve [flags]     management UI, API and MCP over HTTP; defaults to 127.0.0.1:8088
 sql-mcp admin reset-password [flags]
                           forget the admin password, or set a new one from stdin
+sql-mcp version           the version on stdout, exit 0; also --version
 sql-mcp help | -h         usage on stdout, exit 0
 ```
 
@@ -76,7 +77,7 @@ it.
 ## Output and logging
 
 - stdout is reserved for MCP JSON-RPC in stdio mode. The only non-JSON output
-  on stdout is the usage text for `help` and the result of `admin
+  on stdout is the usage text for `help`, the version and the result of `admin
   reset-password`.
 - All diagnostics use a `log.Logger` writing to stderr, prefixed with the
   standard date/time.

@@ -218,6 +218,14 @@ func TestParseArgsHelp(t *testing.T) {
 	}
 }
 
+func TestParseArgsVersion(t *testing.T) {
+	for _, args := range [][]string{{"version"}, {"--version"}, {"serve", "--version"}} {
+		if _, err := ParseArgs(args, map[string]string{"OAUTH_ISSUER": "invalid"}); !errors.Is(err, ErrVersion) {
+			t.Errorf("%v: got %v", args, err)
+		}
+	}
+}
+
 func TestParseArgsRejectsBadCommands(t *testing.T) {
 	for _, args := range [][]string{{"bogus"}, {"serve", "extra"}, {"stdio", "serve"}} {
 		if _, err := ParseArgs(args, nil); err == nil {

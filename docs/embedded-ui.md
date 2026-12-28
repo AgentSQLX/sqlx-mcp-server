@@ -15,6 +15,8 @@ including direct navigation to `/tokens`, with no failed static asset requests.
 
 The interface manages instances, connection tests, defaults, metadata browsing, token creation, permission editing and revocation. **Edit** shows a saved connection without its secrets, and a secret left blank keeps its saved value (see [Connection form](#connection-form)). MCP token secrets are fetched only when copying; they are not persisted by the frontend. The admin credential is different; it is described under [Signing in](#signing-in). SQL execution and row previews are intentionally absent. Metadata naming groups can be expanded and pages followed.
 
+`/oauth/consent` and `/device` approve MCP clients that sign in with [OAuth](oauth.md). They stand alone: they share the admin session but load neither the lists nor their actions. An approval is sent once. If the session has ended, the page asks for a sign-in and then shows the request again, with nothing chosen, instead of repeating the approval. A device code is never taken from the address, and the browser goes only to the callback that the request named.
+
 Module browser acceptance uses mocked API responses with actual embedded assets. Full application acceptance must mount the real instance, metadata and token APIs. A session (or the `ADMIN_TOKEN`) remains required on every `/api` call except the three sign-in routes; the backend has no rule about `Origin`.
 
 ## Signing in

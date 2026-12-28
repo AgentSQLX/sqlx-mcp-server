@@ -23,7 +23,7 @@ const (
 	// storeFileName is the token database kept inside the data directory so it
 	// never shares migration ownership with other modules.
 	storeFileName = "tokens.sqlite"
-	schemaVersion = 3
+	schemaVersion = 4
 
 	settingAuthEnabled = "auth_enabled"
 	migrationBudget    = 10 * time.Second
@@ -200,6 +200,11 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		}
 		if _, err := tx.ExecContext(ctx, `PRAGMA user_version = 3`); err != nil {
 			return err
+		}
+	}
+	if version < 4 {
+		if _, err := tx.ExecContext(ctx, oauthSchema); err != nil {
+			return fmt.Errorf("tokens: migrate OAuth grants: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -411,6 +416,9 @@ func (s *store) forgetInstance(ctx context.Context, instance string) error {
 		return fmt.Errorf("tokens: begin forgetting an instance: %w", err)
 	}
 	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM oauth_instances WHERE instance_id = ?`, instance); err != nil {
+		return fmt.Errorf("tokens: forget OAuth instance: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM token_instances WHERE instance_id = ?`, instance); err != nil {
 		return fmt.Errorf("tokens: forget instance: %w", err)
 	}

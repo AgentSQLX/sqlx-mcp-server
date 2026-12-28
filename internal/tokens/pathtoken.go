@@ -47,8 +47,11 @@ func (m *Manager) PathMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), queryBudget)
-		_, err := m.authenticate(ctx, token)
+		p, err := m.authenticate(ctx, token)
 		cancel()
+		if p.resource != "" {
+			err = ErrUnauthorized // OAuth access tokens require the Bearer header.
+		}
 		if err != nil {
 			writeAuthFailure(w, err, true)
 			return

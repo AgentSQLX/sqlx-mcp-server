@@ -31,11 +31,12 @@ const (
 // authentication. It is safe for concurrent use; Close waits for in-flight
 // operations and makes every later call fail closed with ErrClosed.
 type Manager struct {
-	mu         sync.RWMutex
-	closed     bool
-	store      *store
-	legacyHash string // SHA-256 of the configured legacy AUTH_TOKEN, if any.
-	handler    http.Handler
+	mu          sync.RWMutex
+	closed      bool
+	store       *store
+	legacyHash  string // SHA-256 of the configured legacy AUTH_TOKEN, if any.
+	handler     http.Handler
+	oauthIssuer string // set once, before serving requests
 	// instanceIDs lists the instances that exist; a new token may only be
 	// limited to those. Without it no instance exists.
 	instanceIDs func(context.Context) ([]string, error)
@@ -64,6 +65,7 @@ func WithInstanceIDs(list func(context.Context) ([]string, error)) Option {
 type principal struct {
 	allowExecute bool
 	scope        Scope
+	resource     string // nonempty only for an OAuth access token
 }
 
 // Scope is the set of instances a credential reaches: every instance, or
@@ -206,6 +208,9 @@ func (m *Manager) authenticate(ctx context.Context, token string) (principal, er
 		if m.legacyHash != "" && subtle.ConstantTimeCompare([]byte(hash), []byte(m.legacyHash)) == 1 {
 			return principal{allowExecute: true, scope: allInstances}, nil
 		}
+		if m.oauthIssuer != "" && strings.HasPrefix(token, oauthPrefix) {
+			return m.oauthPrincipal(ctx, hash)
+		}
 		rec, found, err := m.store.lookup(ctx, hash)
 		if err != nil {
 			return principal{}, err
@@ -240,7 +245,7 @@ func (m *Manager) authRequired(ctx context.Context) (bool, error) {
 }
 
 func (m *Manager) authRequiredLocked(ctx context.Context) (bool, error) {
-	if m.legacyHash != "" {
+	if m.legacyHash != "" || m.oauthIssuer != "" {
 		return true, nil
 	}
 	required, err := m.store.authRequired(ctx)

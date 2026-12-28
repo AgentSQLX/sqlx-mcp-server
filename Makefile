@@ -1,4 +1,6 @@
-PLATFORMS ?= linux/amd64 darwin/arm64 darwin/amd64 windows/amd64
+PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
+# Names the archives and the binaries; without tags, the commit.
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 DIST_DIR ?= dist
 .PHONY: all build frontend release test tidy clean help
 all: build
@@ -8,13 +10,7 @@ build: frontend
 	mkdir -p $(DIST_DIR)
 	CGO_ENABLED=0 go build -trimpath -o $(DIST_DIR)/sql-mcp ./cmd/sql-mcp
 release: frontend
-	mkdir -p $(DIST_DIR)
-	@set -e; for platform in $(PLATFORMS); do \
-	  os=$${platform%/*}; arch=$${platform#*/}; suffix=; \
-	  if [ "$$os" = windows ]; then suffix=.exe; fi; \
-	  CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags='-s -w' \
-	    -o $(DIST_DIR)/sql-mcp-$$os-$$arch$$suffix ./cmd/sql-mcp; \
-	done
+	bash scripts/release.sh "$(VERSION)" "$(DIST_DIR)" $(PLATFORMS)
 test: frontend
 	cd web && npm test
 	go test ./...

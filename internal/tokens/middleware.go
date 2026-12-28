@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -70,10 +71,12 @@ func (m *Manager) authenticateRequest(ctx context.Context, r *http.Request) (tok
 		p, err := m.authenticate(ctx, candidate)
 		if err == nil {
 			if p.resource != "" {
-				// OAuth never accepts a URL credential, including mixed credentials.
+				// A grant is valid for one endpoint of this server, and only in
+				// the header, never in or next to a credential in the URL.
 				bearer, ok := bearerToken(r.Header.Get("Authorization"))
 				if !ok || bearer != candidate || len(r.Header.Values("Authorization")) != 1 ||
-					r.URL.Query().Has(queryTokenName) || p.resource != m.oauthIssuer+r.URL.EscapedPath() {
+					r.URL.Query().Has(queryTokenName) ||
+					!slices.Contains(m.oauthOrigins, strings.TrimSuffix(p.resource, r.URL.EscapedPath())) {
 					return "", true, ErrUnauthorized
 				}
 			}

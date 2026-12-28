@@ -37,14 +37,33 @@ const (
 	oauthPrefix    = "oa_"
 	accessLifetime = time.Hour
 	grantLifetime  = 30 * 24 * time.Hour
+	maxClients     = 4096
 )
 
-// EnableOAuth binds access tokens to the public issuer and disables anonymous
-// bootstrap. Called once during single-threaded startup, before serving HTTP.
-func (m *Manager) EnableOAuth(issuer string) { m.oauthIssuer = issuer }
+// OAuthLifetime is how long a grant lasts from its exchange, with a refresh
+// token or without one. Refreshing does not extend it.
+func OAuthLifetime(offline bool) time.Duration {
+	if offline {
+		return grantLifetime
+	}
+	return accessLifetime
+}
 
-// SaveOAuthClient bounds public registration state. Refresh is bound to the
-// original client ID even if the registration expires before an active grant.
+// EnableOAuth accepts access tokens for resources under these origins, which
+// all name this server, and disables anonymous bootstrap. The first one is the
+// issuer that registrations and grants are stored under; with another issuer
+// they are no longer valid. Without origins, OAuth stays off. Called once
+// during single-threaded startup, before serving HTTP.
+func (m *Manager) EnableOAuth(origins ...string) {
+	if len(origins) > 0 {
+		m.oauthIssuer, m.oauthOrigins = origins[0], origins
+	}
+}
+
+// SaveOAuthClient stores a registration for 90 days. Anyone may register, so the
+// table is bounded: a full one drops its oldest entries, which keeps strangers
+// from locking new clients out. A dropped client registers again at its next
+// login; its grants do not depend on the entry.
 func (m *Manager) SaveOAuthClient(ctx context.Context, id string, metadata []byte) error {
 	tx, err := m.store.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -55,12 +74,11 @@ func (m *Manager) SaveOAuthClient(ctx context.Context, id string, metadata []byt
 	if _, err = tx.ExecContext(ctx, `DELETE FROM oauth_clients WHERE expires<=?`, now.Unix()); err != nil {
 		return err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO oauth_clients(id,issuer,metadata,expires) SELECT ?,?,?,? WHERE (SELECT count(*) FROM oauth_clients)<4096`, id, m.oauthIssuer, metadata, now.Add(90*24*time.Hour).Unix())
-	if err != nil {
+	if _, err = tx.ExecContext(ctx, `DELETE FROM oauth_clients WHERE rowid IN (SELECT rowid FROM oauth_clients ORDER BY expires DESC, rowid DESC LIMIT -1 OFFSET ?)`, maxClients-1); err != nil {
 		return err
 	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return ErrConflict
+	if _, err = tx.ExecContext(ctx, `INSERT INTO oauth_clients(id,issuer,metadata,expires) VALUES(?,?,?,?)`, id, m.oauthIssuer, metadata, now.Add(90*24*time.Hour).Unix()); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -221,16 +239,14 @@ func (m *Manager) ExchangeOAuth(ctx context.Context, id string, offline bool) (O
 	if err != nil {
 		return OAuthTokens{}, err
 	}
-	ttl := accessLifetime
-	if offline {
-		ttl = grantLifetime
-	}
-	return issue(ctx, tx, id, write, offline, now, now+int64(ttl/time.Second))
+	return issue(ctx, tx, id, write, offline, now, now+int64(OAuthLifetime(offline)/time.Second))
 }
 
 // RefreshOAuth rotates both credentials atomically. Replaying an already
 // rotated refresh token revokes the entire grant, including the latest pair.
-func (m *Manager) RefreshOAuth(ctx context.Context, refresh, client, resource string) (OAuthTokens, error) {
+// needWrite asks for the write scope: a read-only grant answers ErrForbidden
+// and keeps its refresh token.
+func (m *Manager) RefreshOAuth(ctx context.Context, refresh, client, resource string, needWrite bool) (OAuthTokens, error) {
 	tx, err := m.store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return OAuthTokens{}, err
@@ -253,6 +269,9 @@ func (m *Manager) RefreshOAuth(ctx context.Context, refresh, client, resource st
 	}
 	if err != nil {
 		return OAuthTokens{}, err
+	}
+	if needWrite && !write {
+		return OAuthTokens{}, ErrForbidden
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO oauth_spent(hash,grant_id) VALUES(?,?)`, hash, id); err != nil {
 		return OAuthTokens{}, err

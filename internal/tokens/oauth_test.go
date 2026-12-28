@@ -75,6 +75,14 @@ func TestOAuthGrantIsHeaderOnlyAndResourceBound(t *testing.T) {
 	}
 	access := pair.AccessToken
 	check("/db/app/mcp", access, 204)
+	// A URL credential next to a valid grant is refused, not ignored.
+	mixed := httptest.NewRequest("POST", testIssuer+"/db/app/mcp?token="+url.QueryEscape(static), nil)
+	mixed.Header.Set("Authorization", "Bearer "+access)
+	refused := httptest.NewRecorder()
+	m.Middleware(next).ServeHTTP(refused, mixed)
+	if refused.Code != 401 {
+		t.Errorf("mixed credentials: status %d", refused.Code)
+	}
 	check("/mcp", access, 401)
 	check("/db/sales/mcp", access, 401)
 	check("/db/app/sse", access, 401)
@@ -103,7 +111,7 @@ func TestOAuthGrantIsHeaderOnlyAndResourceBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("/db/app/mcp", access, 401)
-	if _, err := m.RefreshOAuth(ctx, pair.RefreshToken, g.ClientID, g.Resource); !errors.Is(err, ErrUnauthorized) {
+	if _, err := m.RefreshOAuth(ctx, pair.RefreshToken, g.ClientID, g.Resource, false); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)
 	}
 }
@@ -113,13 +121,16 @@ func TestOAuthRotationRevocationAndExpiry(t *testing.T) {
 	m := oauthStore(t, dir)
 	ctx := t.Context()
 	g, pair := approved(t, m, testIssuer+"/mcp")
-	if _, err := m.RefreshOAuth(ctx, pair.RefreshToken, "other", g.Resource); !errors.Is(err, ErrUnauthorized) {
+	if _, err := m.RefreshOAuth(ctx, pair.RefreshToken, "other", g.Resource, false); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)
 	}
-	if _, err := m.RefreshOAuth(ctx, pair.RefreshToken, g.ClientID, testIssuer+"/db/app/mcp"); !errors.Is(err, ErrUnauthorized) {
+	if _, err := m.RefreshOAuth(ctx, pair.RefreshToken, g.ClientID, testIssuer+"/db/app/mcp", false); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)
 	}
-	next, err := m.RefreshOAuth(ctx, pair.RefreshToken, g.ClientID, g.Resource)
+	if _, err := m.RefreshOAuth(ctx, pair.RefreshToken, g.ClientID, g.Resource, true); !errors.Is(err, ErrForbidden) {
+		t.Fatal("write was never granted", err)
+	}
+	next, err := m.RefreshOAuth(ctx, pair.RefreshToken, g.ClientID, g.Resource, false)
 	if err != nil || next.RefreshToken == pair.RefreshToken || next.AccessToken == pair.AccessToken {
 		t.Fatal("rotation", err)
 	}
@@ -129,7 +140,7 @@ func TestOAuthRotationRevocationAndExpiry(t *testing.T) {
 	if err := m.Authorize(next.AccessToken, "app", "query"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.RefreshOAuth(ctx, pair.RefreshToken, g.ClientID, g.Resource); !errors.Is(err, ErrUnauthorized) {
+	if _, err := m.RefreshOAuth(ctx, pair.RefreshToken, g.ClientID, g.Resource, false); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("refresh replay", err)
 	}
 	if err := m.Authorize(next.AccessToken, "app", "query"); !errors.Is(err, ErrUnauthorized) {
@@ -152,7 +163,7 @@ func TestOAuthRotationRevocationAndExpiry(t *testing.T) {
 	if ok, err := m.RevokeOAuth(ctx, g.ID); err != nil || ok {
 		t.Fatal("repeat revoke", err)
 	}
-	if _, err := m.RefreshOAuth(ctx, pair.RefreshToken, g.ClientID, g.Resource); !errors.Is(err, ErrUnauthorized) {
+	if _, err := m.RefreshOAuth(ctx, pair.RefreshToken, g.ClientID, g.Resource, false); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)
 	}
 	m.Close()
@@ -218,5 +229,30 @@ func TestOAuthRegistrationStorage(t *testing.T) {
 	}
 	if _, err := m.OAuthClient(ctx, "unknown"); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)
+	}
+}
+
+// Anyone who reaches the server can register. Filling the table must push out
+// old registrations, not keep new clients from signing in.
+func TestOAuthRegistrationsMakeRoom(t *testing.T) {
+	m := oauthStore(t, t.TempDir())
+	ctx := t.Context()
+	if _, err := m.store.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+		INSERT INTO oauth_clients(id,issuer,metadata,expires) SELECT 'old-'||i, ?, x'7b7d', ?+i FROM n`, maxClients, testIssuer, time.Now().Add(time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"new-1", "new-2"} {
+		if err := m.SaveOAuthClient(ctx, id, []byte("{}")); err != nil {
+			t.Fatal(id, err)
+		}
+	}
+	var count int
+	if err := m.store.db.QueryRow(`SELECT count(*) FROM oauth_clients`).Scan(&count); err != nil || count != maxClients {
+		t.Fatal(count, err)
+	}
+	for id, kept := range map[string]bool{"old-1": false, "old-2": false, "old-3": true, "new-1": true, "new-2": true} {
+		if _, err := m.OAuthClient(ctx, id); (err == nil) != kept {
+			t.Errorf("%s: %v", id, err)
+		}
 	}
 }

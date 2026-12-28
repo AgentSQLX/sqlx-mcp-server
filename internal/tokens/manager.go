@@ -31,12 +31,14 @@ const (
 // authentication. It is safe for concurrent use; Close waits for in-flight
 // operations and makes every later call fail closed with ErrClosed.
 type Manager struct {
-	mu          sync.RWMutex
-	closed      bool
-	store       *store
-	legacyHash  string // SHA-256 of the configured legacy AUTH_TOKEN, if any.
-	handler     http.Handler
-	oauthIssuer string // set once, before serving requests
+	mu         sync.RWMutex
+	closed     bool
+	store      *store
+	legacyHash string // SHA-256 of the configured legacy AUTH_TOKEN, if any.
+	handler    http.Handler
+	// Set once, before serving requests; empty while OAuth is off.
+	oauthIssuer  string
+	oauthOrigins []string
 	// instanceIDs lists the instances that exist; a new token may only be
 	// limited to those. Without it no instance exists.
 	instanceIDs func(context.Context) ([]string, error)

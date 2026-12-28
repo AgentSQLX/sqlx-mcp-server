@@ -119,6 +119,22 @@ test("asks to sign in on 401, keeps the session it is given and retries", async 
     assert.equal(request.url, "/api/settings");
 });
 
+test("a decision cannot silently retry under a new session", async () => {
+  const server = fakeServer("sqlsess_valid");
+  const { login, reasons } = prompter("sqlsess_valid");
+  const { api } = createAdminApi({ fetch: server.fetch, store: memoryStore("expired"), login });
+  await assert.rejects(
+    api("/oauth/decision", "POST", { approve: true }, { renew: false }),
+    { status: 401 },
+  );
+  assert.deepEqual(reasons, []);
+  await api("/oauth/pending", "POST", { request_id: "pending" });
+  assert.deepEqual(reasons, ["invalid"]);
+  assert.deepEqual(server.requests.map((r) => r.url), [
+    "/api/oauth/decision", "/api/oauth/pending", "/api/oauth/pending",
+  ]);
+});
+
 test("a session that has ended is asked about again, and says so", async () => {
   const server = fakeServer("sqlsess_valid");
   const store = memoryStore("sqlsess_ended");

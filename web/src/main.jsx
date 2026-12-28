@@ -14,7 +14,7 @@ import {
   TokenIcon,
   withIcon,
 } from "./icons.jsx";
-import { metadataName } from "./presentation.mjs";
+import { instanceOptions, metadataName } from "./presentation.mjs";
 import { addressIds, scopeRequest } from "./tokenScope.mjs";
 import {
   AuthRequired,
@@ -47,6 +47,7 @@ import "antd/dist/reset.css";
 import "./style.css";
 const InstancesPage = lazy(() => import("./InstancesPage.jsx"));
 const TokensPage = lazy(() => import("./TokensPage.jsx"));
+const OAuthPage = lazy(() => import("./OAuthPage.jsx"));
 const ConnectionFields = lazy(() => import("./ConnectionFields.jsx"));
 const TokenAddresses = lazy(() => import("./TokenAddresses.jsx"));
 const loadingForm = <div role="status" aria-label="Loading form"><Spin size="small" /></div>;
@@ -63,36 +64,47 @@ try {
 const tokenStore = storageTokenStore(browserStorage);
 const browserFetch = (url, init) => window.fetch(url, init);
 function App() {
-  // login holds the open sign-in prompt: why it is shown and how to answer it.
-  // admin is what the server says about its admin password, once this page is
-  // signed in; changing is the dialog that changes it, and changed the notice
-  // that it was.
-  const [login, setLogin] = S(null),
-    [authNeeded, setAuthNeeded] = S(false),
-    [admin, setAdmin] = S(null),
-    [changing, setChanging] = S(false),
-    [changed, setChanged] = S(false);
-  const client = useRef(null),
-    signIn = useRef(null),
-    adminTurn = useRef(0);
+  const [login, setLogin] = S(null);
+  const client = useRef(null), signIn = useRef(null);
   client.current ??= createAdminApi({
     fetch: browserFetch,
     store: tokenStore,
     login: (reason) => new Promise((resolve) => setLogin({ reason, resolve })),
   });
   signIn.current ??= createSignIn({ fetch: browserFetch });
-  const {
-    api,
-    request,
-    signOut: forgetToken,
-    changePassword,
-  } = client.current;
   // answerLogin ends the prompt with the session that signing in gave, or with
   // nothing when the user gave up.
   function answerLogin(token) {
     login?.resolve(token);
     setLogin(null);
   }
+  // Consent is a standalone page. It shares the admin session but never
+  // starts the management lists or their navigation and mutation handlers.
+  const device = location.pathname === "/device";
+  return (
+    <>
+      {device || location.pathname === "/oauth/consent" ? (
+        <Suspense fallback={loadingForm}>
+          <OAuthPage api={client.current.api} device={device} />
+        </Suspense>
+      ) : <Management client={client.current} />}
+      <SignInDialog
+        prompt={login}
+        flow={signIn.current}
+        onSignedIn={answerLogin}
+        onCancel={() => answerLogin(null)}
+      />
+    </>
+  );
+}
+
+function Management({ client }) {
+  const { api, request, signOut: forgetToken, changePassword } = client;
+  const [authNeeded, setAuthNeeded] = S(false),
+    [admin, setAdmin] = S(null),
+    [changing, setChanging] = S(false),
+    [changed, setChanged] = S(false);
+  const adminTurn = useRef(0);
   // refreshAdmin asks the server about its admin password. Only the latest
   // answer counts, and none after a sign-out.
   async function refreshAdmin() {
@@ -150,7 +162,7 @@ function App() {
   }
   const [view, V] = S(location.pathname === "/tokens" ? "tokens" : "instances"),
     [instances, I] = S([]),
-    [tokens, T] = S([]),
+    [tokens, T] = S(null),
     [def, D] = S(""),
     [error, E] = S(""),
     [form, F] = S(null),
@@ -184,7 +196,8 @@ function App() {
     setChanging(false);
     setChanged(false);
     I([]);
-    T([]);
+    T(null);
+    X(null);
     D("");
     testTurns.current.clear();
     ST({});
@@ -379,7 +392,8 @@ function App() {
             onNext={() => run(() => listing(browse.id, cursor, browse.group))}
           />
         ) : (
-          <TokensPage tokens={tokens}
+          <TokensPage tokens={tokens} instances={instances} api={api}
+            onRevokeGrant={(g) => X({ path: "/oauth/grants/" + encodeURIComponent(g.id), grant: true, name: g.client_name || g.client_id })}
             onAdd={() => { Q(null); F({ kind: "token", name: "", allow_execute: false, all_instances: true, instances: [] }); }}
             onConnect={(t) => run(async () => {
               const turn = ++copyTurn.current;
@@ -503,10 +517,7 @@ function App() {
                       placeholder="Choose instances"
                       value={form.instances}
                       onChange={(ids) => F({ ...form, instances: ids })}
-                      options={instances.map((i) => ({
-                        value: i.id,
-                        label: i.name || i.id,
-                      }))}
+                      options={instanceOptions(instances)}
                     />
                   </label>
                 )}
@@ -569,7 +580,7 @@ function App() {
           <IconButton
             danger
             data-testid="confirm-delete"
-            label={del?.instance ? "Delete instance" : "Revoke token"}
+            label={del?.instance ? "Delete instance" : del?.grant ? "Revoke grant" : "Revoke token"}
             icon={<DeleteIcon />}
             loading={deleting}
             disabled={deleting}
@@ -608,12 +619,6 @@ function App() {
           refreshAdmin();
         }}
         onClose={() => setChanging(false)}
-      />
-      <SignInDialog
-        prompt={login}
-        flow={signIn.current}
-        onSignedIn={answerLogin}
-        onCancel={() => answerLogin(null)}
       />
     </main>
   );

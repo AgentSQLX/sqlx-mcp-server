@@ -24,6 +24,7 @@ import {
   FileOutlined,
   GlobalOutlined,
   KeyOutlined,
+  LaptopOutlined,
   LinkOutlined,
   LockOutlined,
   LoginOutlined,
@@ -74,6 +75,7 @@ export const BrowseIcon = decorative(TableOutlined);
 export const EditIcon = decorative(EditOutlined);
 export const CopyIcon = decorative(CopyOutlined);
 export const ConnectIcon = decorative(LinkOutlined);
+export const DeviceIcon = decorative(LaptopOutlined);
 export const DeleteIcon = decorative(DeleteOutlined);
 export const NextIcon = decorative(RightOutlined);
 export const MoreIcon = decorative(DownOutlined);

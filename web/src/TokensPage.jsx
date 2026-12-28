@@ -1,11 +1,13 @@
-import React from "react";
-import { Card, Space } from "antd";
+import React, { useEffect, useState } from "react";
+import { Alert, Card, Space } from "antd";
 import IconButton from "./IconButton.jsx";
 import IconIndicator from "./IconIndicator.jsx";
-import { AddIcon, ConnectIcon, DeleteIcon, EditIcon, ReadOnlyIcon, ScopeIcon, TokenIcon, WritesIcon, withIcon } from "./icons.jsx";
+import { AddIcon, ConnectIcon, DeleteIcon, DeviceIcon, EditIcon, ReadOnlyIcon, ScopeIcon, TokenIcon, WritesIcon, withIcon } from "./icons.jsx";
+import { when } from "./oauth.mjs";
+import { instanceOptions } from "./presentation.mjs";
 import { scopeTags } from "./tokenScope.mjs";
 
-export default function TokensPage({ tokens, onAdd, onConnect, onEdit, onRevoke }) {
+export default function TokensPage({ tokens, instances, api, onRevokeGrant, onAdd, onConnect, onEdit, onRevoke }) {
   return (
         <>
           <div className="collection-heading">
@@ -19,7 +21,7 @@ export default function TokensPage({ tokens, onAdd, onConnect, onEdit, onRevoke 
           />
           </div>
           <section>
-            {tokens.map((t) => (
+            {tokens?.map((t) => (
               <Card
                 key={t.id}
                 data-testid={"token-row-" + t.name}
@@ -64,6 +66,50 @@ export default function TokensPage({ tokens, onAdd, onConnect, onEdit, onRevoke 
               </Card>
             ))}
           </section>
+          {tokens && <Grants api={api} tokens={tokens} instances={instances} onRevoke={onRevokeGrant} />}
         </>
+  );
+}
+
+// Fetch only after the protected lists load. A refreshed token list (including
+// after revocation) invalidates this snapshot; an older reply cannot restore it.
+function Grants({ api, tokens, instances, onRevoke }) {
+  const [snapshot, setSnapshot] = useState({});
+  useEffect(() => {
+    let active = true;
+    api("/oauth/grants").then(
+      (data) => { if (active) setSnapshot(data); },
+      () => { if (active) setSnapshot({ failed: true }); },
+    );
+    return () => { active = false; };
+  }, [api, tokens]);
+  if (snapshot.failed) return <Alert type="error" showIcon message="Could not load OAuth grants." />;
+  if (!snapshot.enabled && !snapshot.grants?.length) return null;
+  const names = new Map(instanceOptions(instances).map((i) => [i.value, i.label]));
+  return (
+    <>
+      <div className="collection-heading">
+        <h2>{withIcon(<ConnectIcon />, "OAuth grants")}</h2>
+        {snapshot.enabled && (
+          <IconButton data-testid="oauth-device" href="/device" label="Enter device code" icon={<DeviceIcon />} />
+        )}
+      </div>
+      <section className="instance-grid">
+        {snapshot.grants?.map((g) => (
+          <Card key={g.id} data-testid={"oauth-grant-" + g.id} title={<bdi>{g.client_name || g.client_id}</bdi>}>
+            <div className="instance-details">
+              <div>{g.instances.map((id) => names.get(id) ?? id).join(", ")}</div>
+              <div className="instance-secondary">{g.device ? "Device" : "Application"} · {when(g.created_at)} – {when(g.expires_at, { time: false })}</div>
+            </div>
+            <Space>
+              <IconIndicator icon={<ReadOnlyIcon />} label="Read" />
+              {g.allow_execute && <IconIndicator icon={<WritesIcon />} label="Write" />}
+              <IconButton danger data-testid="oauth-revoke" label="Revoke grant"
+                icon={<DeleteIcon />} onClick={() => onRevoke(g)} />
+            </Space>
+          </Card>
+        ))}
+      </section>
+    </>
   );
 }

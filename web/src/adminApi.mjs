@@ -203,7 +203,8 @@ export function createAdminApi({ fetch, store, login }) {
   // retrying as long as the server answers 401, once after each sign-in. A
   // token that cannot be sent counts as refused. own is the change of password
   // that makes this call, which does not wait for itself.
-  async function send(path, method = "GET", body, own = null) {
+  // Explicit approvals must not be replayed under a replacement session.
+  async function send(path, method = "GET", body, own = null, renew = true) {
     const started = session;
     // replaced is set once the credential has been replaced while this call
     // was under way, by its own sign-in or by another's. A refusal after that
@@ -222,7 +223,7 @@ export function createAdminApi({ fetch, store, login }) {
           body: body === undefined ? undefined : JSON.stringify(body),
         });
         if (session !== started) throw new SignedOut();
-        if (response.status !== 401) return response;
+        if (response.status !== 401 || !renew) return response;
         // A session ended by a change of password is replaced as soon as the
         // reply to the change arrives; there is nothing to sign in to.
         if (swap && swap !== own) {
@@ -237,6 +238,7 @@ export function createAdminApi({ fetch, store, login }) {
         }
         if (replaced) return response;
       }
+      if (!renew) throw new AuthRequired();
       store.clear();
       const entered = String((await ask(token ? "invalid" : "required")) ?? "");
       if (!entered) throw new AuthRequired();
@@ -249,15 +251,15 @@ export function createAdminApi({ fetch, store, login }) {
 
   // api sends one API call and returns its JSON reply; an error status
   // becomes an Error with the API's message and the status.
-  async function api(path, method = "GET", body) {
+  async function api(path, method = "GET", body, { renew = true } = {}) {
     const started = session;
-    const response = await request(path, method, body);
+    const response = await send(path, method, body, null, renew);
     if (response.status === 204) return {};
     const data = await readJSON(response);
     if (session !== started) throw new SignedOut();
     if (!response.ok)
       throw Object.assign(
-        Error(data?.error || `Request failed (${response.status})`),
+        Error(data?.error_description || data?.error || `Request failed (${response.status})`),
         { status: response.status },
       );
     return data ?? {};

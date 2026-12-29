@@ -154,11 +154,11 @@ Object descriptions use semantic JSON. Table descriptions return columns and ind
 
 ## Read Query Guard
 
-The `query` tool should enforce its read-oriented contract before sending SQL to the database. A regular-expression based check is acceptable as a first guardrail, but it is not a complete security boundary.
+The `query` tool enforces its read-oriented contract twice: it checks the statement text by the rules of the database's dialect, and then has the database hold the statement to reading where it can (`internal/server/readonly.go`). Neither is a complete security boundary.
 
 The guard should:
 
-- Strip or ignore comments before classification.
+- Read comments, strings and quoted names as the dialect does. Text that one database takes for a string is code to another.
 - Reject multiple statements.
 - Allow only read-oriented leading forms such as `SELECT`, `WITH`, `EXPLAIN`, `SHOW`, and `DESCRIBE`.
 - Reject known mutating forms such as `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `MERGE`, `CALL`, `EXEC`, `GRANT`, `REVOKE`, and dialect-specific unsafe pragmas.

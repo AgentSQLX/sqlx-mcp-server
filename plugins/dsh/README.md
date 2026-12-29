@@ -3,12 +3,13 @@
 This local [DSH bundle](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)
 connects a profile to a running SQL MCP Server through the built-in
 `@deepseek-ai/dsh-mcp-client`. It uses Streamable HTTP and a Bearer token.
-Tested with DSH `0.3.0-rc.4` and Node.js 24.
+Install DSH and put `pnpm` on PATH for profile management. Tested with
+DSH `0.3.0-rc.4`, pnpm `10.34.10` and Node.js 24.
 
 ## Install
 
 1. Start `sql-mcp serve` separately. In its **Access tokens** page, create a
-   dedicated token limited to the instances you need. Leave **Execute**
+   dedicated token limited to the instances you need. Leave **Allow writes**
    disabled and use a read-only database account for read-only access.
    Disabling `execute` blocks that tool only. Keep the admin password and
    database connection strings on the server.

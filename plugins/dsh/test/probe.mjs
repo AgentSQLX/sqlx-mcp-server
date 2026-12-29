@@ -18,6 +18,10 @@ async function probe(ctx) {
   const signal = AbortSignal.timeout(15_000)
   for (;;) {
     try {
+      if (process.env.SQLX_EXPECT_DISABLED) {
+        assert.ok(!ctx.tools.getAll().some(t => t.name.startsWith(prefix)))
+        return
+      }
       if (ctx.tools.get(prefix + 'query')) break
     } catch (error) {
       if (error.code !== 'TOOL_REGISTRY_UNAVAILABLE') throw error

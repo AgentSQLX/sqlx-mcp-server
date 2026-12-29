@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 
 	_ "github.com/go-sql-driver/mysql"
@@ -60,11 +61,49 @@ func TestReadQueryFollowsTheDialect(t *testing.T) {
 		{ms, false, `SELECT 1 SHUTDOWN`},
 		{ms, false, `SELECT 1 COMMIT`},
 
+		// A backslash is no escape inside a name, DEL ends nothing but does
+		// start a comment, and ANSI_QUOTES turns "..." into a name.
+		{my, false, "SELECT 'x' AS `a\\`, '\\'' INTO OUTFILE '/tmp/x' -- `"},
+		{my, false, "SELECT 'x' AS \"a\\\", '\\'' INTO OUTFILE '/tmp/x' -- \""},
+		{my, false, "SELECT 1 AS `a\\`; COMMIT; DELETE FROM t; SELECT '\\'' -- `"},
+		{my, false, "SELECT 'x' AS \"a\\\", '\\'' FROM t WHERE (SELECT 1) DELETE -- \""},
+		{my, false, "SELECT 1 --\x7f'\n; COMMIT; DELETE FROM t; -- '"},
+		{my, false, "SELECT 'outfile is refused wherever it stands'"},
+		{my, true, "SELECT commit, execute FROM builds"},
+		{pg, true, "SELECT commit, execute FROM builds"},
+		{dsn.DriverDoris, false, "SELECT 'a;b'"},
+		{dsn.DriverDoris, true, "SELECT 'ab';"},
+
+		{ms, false, `SELECT 1 ROLLBACK DISABLE TRIGGER ALL ON t`},
+		{ms, false, "SELECT 1 --\r DELETE FROM t"},
+		{ms, false, `SELECT 1 SAVE TRANSACTION s`},
+		{ms, false, `SELECT 1 SET IMPLICIT_TRANSACTIONS ON`},
+		{ms, false, `SELECT 1 USE other`},
+
 		{click, true, "SELECT 'a\\'b;', `c;d` FROM t"},
 		{click, false, "SELECT 1; DROP TABLE t"},
 	} {
-		if err := validateReadQuery(c.sql, c.driver); (err == nil) != c.ok {
+		if err := validateReadQuery(c.sql, c.driver, ""); (err == nil) != c.ok {
 			t.Errorf("%s %q: allowed=%v (%v), want %v", c.driver, c.sql, err == nil, err, c.ok)
+		}
+	}
+}
+
+// In a double-byte character set the last byte of a character can swallow the
+// quote or backslash after it, which moves where a string ends.
+func TestReadQueryFollowsTheCharacterSet(t *testing.T) {
+	const stmt = "SELECT '\u4e2d', ' DELETE FROM t -- '"
+	for charset, ok := range map[string]bool{"": true, "utf8mb4": true, "gbk": false, "big5": false} {
+		if err := validateReadQuery(stmt, dsn.DriverTiDB, charset); (err == nil) != ok {
+			t.Errorf("charset %q: %v", charset, err)
+		}
+	}
+	for url, want := range map[string]string{
+		"user:pw@tcp(h:1)/db": "", "user:pw@tcp(h:1)/db?charset=GBK": "gbk",
+		"user:pw@tcp(h:1)/db?charset=utf8mb4,utf8": "utf8mb4", "user:pw@tcp(h:1)/db?collation=big5_chinese_ci": "big5",
+	} {
+		if got := charsetOf(url); got != want {
+			t.Errorf("%s: %q, want %q", url, got, want)
 		}
 	}
 }
@@ -177,6 +216,22 @@ func TestMySQLQueryCannotWrite(t *testing.T) {
 		}
 	}
 	assertDatabaseRefusesWrites(t, app, `DELETE FROM ro_check`, `SELECT ro_wipe()`, `SELECT 1; DELETE FROM ro_check`)
+	sep := "?"
+	if strings.Contains(url, "?") {
+		sep = "&"
+	}
+	many := seedReadOnlyCheck(t, url+sep+"multiStatements=true")
+	// Past the text check, the server still has to refuse a second statement.
+	assertDatabaseRefusesWrites(t, many, `SELECT 1; COMMIT; DELETE FROM ro_check`, `SELECT ';'; DELETE FROM ro_check`)
+	for _, stmt := range []string{"SELECT 1 AS `a\\`; COMMIT; DELETE FROM ro_check; SELECT '\\'' -- `", "SELECT 1 --\x7f'\n; COMMIT; DELETE FROM ro_check; -- '"} {
+		if _, err := many.queryToolHandler(ctx, newToolRequest(map[string]interface{}{"sql": stmt})); err == nil {
+			t.Error("accepted:", stmt)
+		}
+	}
+	// A semicolon in a string is still no second statement.
+	if _, err := many.queryToolHandler(ctx, newToolRequest(map[string]interface{}{"sql": `SELECT GROUP_CONCAT(n SEPARATOR ';') FROM ro_check`})); err != nil {
+		t.Error(err)
+	}
 	for _, stmt := range []string{`SHOW TABLES`, `DESCRIBE ro_check`, `EXPLAIN SELECT * FROM ro_check;`, `SELECT 1, 'x', now(), 1.5, NULL`} {
 		if _, err := app.queryToolHandler(ctx, newToolRequest(map[string]interface{}{"sql": stmt})); err != nil {
 			t.Error(stmt, err)

@@ -126,7 +126,7 @@ func (a *AppServer) queryToolHandler(ctx context.Context, request mcp.CallToolRe
 	if !ok {
 		return nil, errors.New("invalid or missing 'sql' parameter")
 	}
-	if err := validateReadQuery(sqlStmt, a.driver); err != nil {
+	if err := validateReadQuery(sqlStmt, a.driver, a.charset()); err != nil {
 		return nil, err
 	}
 

@@ -982,7 +982,9 @@ First the statement text is checked, read by the quoting and comment rules of th
 - Ignores what is inside comments, strings and quoted names.
 - Rejects multiple statements, unterminated quotes and comments, and MySQL executable comments.
 - Allows `SELECT`, `WITH`, `EXPLAIN`, `SHOW` and `DESCRIBE` to lead.
-- Rejects mutating words anywhere else, such as `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`, `CALL`, `EXEC`, `GRANT` and `INTO`, and `PRAGMA` on SQLite.
+- Rejects mutating words anywhere else, such as `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`, `CALL`, `EXEC`, `GRANT` and `INTO`, and `PRAGMA` on SQLite. On SQL Server, which needs no semicolon between statements, also `COMMIT`, `ROLLBACK`, `SET`, `USE` and others.
+
+How MySQL reads a statement depends on server settings and the character set, so two rules there look at the whole text. `OUTFILE` and `DUMPFILE` are refused wherever they stand, even in a string. A semicolon that is not at the end is accepted only if MySQL, MariaDB or Percona prepare the statement as a single one; TiDB, Doris, StarRocks and OceanBase refuse it, so a query there cannot hold a semicolon in a string.
 
 Then the database is asked to hold the statement to reading as well, which also covers what the text does not show, such as a function that writes:
 

@@ -21,7 +21,7 @@ func TestValidateReadQuery(t *testing.T) {
 		"/* comment */ SELECT 'drop table users' AS text",
 	}
 	for _, stmt := range valid {
-		if err := validateReadQuery(stmt, dsn.DriverSQLite); err != nil {
+		if err := validateReadQuery(stmt, dsn.DriverSQLite, ""); err != nil {
 			t.Fatalf("expected valid query %q, got %v", stmt, err)
 		}
 	}
@@ -32,7 +32,7 @@ func TestValidateReadQuery(t *testing.T) {
 		"select * from users where id in (delete from users)",
 	}
 	for _, stmt := range invalid {
-		if err := validateReadQuery(stmt, dsn.DriverSQLite); err == nil {
+		if err := validateReadQuery(stmt, dsn.DriverSQLite, ""); err == nil {
 			t.Fatalf("expected invalid query %q", stmt)
 		}
 	}

@@ -5,6 +5,11 @@ package server
 // the database is asked to hold the statement to reading as well, where it has
 // a way to. Neither replaces a database account with no more rights than
 // needed.
+//
+// How MySQL reads a text depends on settings of the server and on the
+// character set, so what must not happen there does not rest on the reading:
+// writing files is refused wherever the word stands, and a semicolon inside a
+// statement is only accepted when the server says it is one statement.
 
 import (
 	"context"
@@ -12,6 +17,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -21,7 +27,11 @@ import (
 // dialect is how a database tells code from strings, names and comments.
 type dialect struct {
 	backslash    bool // a backslash escapes inside quotes
+	ansi         bool // "name", so a backslash does not escape there
+	doubleByte   bool // a byte above 0x80 takes the next one along
 	backtick     bool // `name`
+	nameEscapes  bool // and a backslash escapes inside it
+	crEnds       bool // a carriage return ends a line comment
 	brackets     bool // [name]
 	bracketPairs bool // and ]] is a ] inside it
 	dollar       bool // $tag$string$tag$
@@ -32,23 +42,49 @@ type dialect struct {
 	execComment  bool // /*! ... */ is run
 }
 
-// dialectsFor returns the usual dialect of a database first, then the ones a
-// server setting can turn it into.
-func dialectsFor(d dsn.Driver) []dialect {
+func isMySQLFamily(d dsn.Driver) bool {
 	switch d {
 	case dsn.DriverMySQL, dsn.DriverMariaDB, dsn.DriverPercona, dsn.DriverTiDB, dsn.DriverDoris, dsn.DriverOceanBase, dsn.DriverStarRocks:
+		return true
+	}
+	return false
+}
+
+// charsetOf returns the character set a go-sql-driver connection string asks
+// for, or "".
+func charsetOf(connStr string) string {
+	_, params, _ := strings.Cut(connStr[strings.LastIndex(connStr, ")/")+1:], "?")
+	values, _ := url.ParseQuery(params)
+	charset, _, _ := strings.Cut(values.Get("charset"), ",")
+	if charset == "" {
+		charset, _, _ = strings.Cut(values.Get("collation"), "_")
+	}
+	return strings.ToLower(charset)
+}
+
+// dialectsFor returns the usual dialect of a database first, then the ones a
+// server setting can turn it into.
+func dialectsFor(d dsn.Driver, charset string) []dialect {
+	switch {
+	case isMySQLFamily(d):
 		usual := dialect{backslash: true, backtick: true, hash: true, dashSpace: true, execComment: true}
+		switch charset {
+		case "gbk", "gb18030", "big5", "sjis", "cp932":
+			usual.doubleByte = true
+		}
+		ansi := usual // sql_mode=ANSI_QUOTES
+		ansi.ansi = true
 		noEscapes := usual // sql_mode=NO_BACKSLASH_ESCAPES
 		noEscapes.backslash = false
-		return []dialect{usual, noEscapes}
-	case dsn.DriverPostgres, dsn.DriverCockroach, dsn.DriverGreenplum, dsn.DriverOpenGauss, dsn.DriverMogDB:
-		return []dialect{{dollar: true, eString: true, nested: true}}
-	case dsn.DriverSQLite:
+		return []dialect{usual, ansi, noEscapes}
+	case d == dsn.DriverPostgres || d == dsn.DriverCockroach || d == dsn.DriverGreenplum || d == dsn.DriverOpenGauss || d == dsn.DriverMogDB:
+		return []dialect{{dollar: true, eString: true, nested: true, crEnds: true}}
+	case d == dsn.DriverSQLite:
 		return []dialect{{backtick: true, brackets: true}}
-	case dsn.DriverMSSQL:
-		return []dialect{{brackets: true, bracketPairs: true, nested: true}}
-	case dsn.DriverClickHouse:
-		return []dialect{{backslash: true, backtick: true, dollar: true, hash: true}}
+	case d == dsn.DriverMSSQL:
+		return []dialect{{brackets: true, bracketPairs: true, nested: true, crEnds: true}}
+	case d == dsn.DriverClickHouse:
+		return []dialect{{backslash: true, backtick: true, nameEscapes: true, dollar: true, hash: true}}
 	default:
 		return []dialect{{}}
 	}
@@ -75,7 +111,7 @@ func sqlCode(stmt string, d dialect) (string, error) {
 	quoted := func(i int, end byte, backslash, pairs bool) int {
 		for j := i + 1; j < len(stmt); j++ {
 			switch {
-			case backslash && stmt[j] == '\\':
+			case backslash && stmt[j] == '\\', d.doubleByte && stmt[j] > 0x80:
 				j++
 			case stmt[j] != end:
 			case pairs && at(j+1) == end:
@@ -88,9 +124,18 @@ func sqlCode(stmt string, d dialect) (string, error) {
 	}
 	for i := 0; i < len(stmt); {
 		c, next := stmt[i], i
+		if d.doubleByte && c > 0x80 && i+1 < len(stmt) {
+			code.WriteString(stmt[i : i+2])
+			i += 2
+			continue
+		}
 		switch {
-		case c == '-' && at(i+1) == '-' && (!d.dashSpace || at(i+2) <= ' '), c == '#' && d.hash:
-			if n := strings.IndexByte(stmt[i:], '\n'); n >= 0 {
+		case c == '-' && at(i+1) == '-' && (!d.dashSpace || at(i+2) <= ' ' || at(i+2) == 0x7f), c == '#' && d.hash:
+			ends := "\n"
+			if d.crEnds {
+				ends = "\r\n"
+			}
+			if n := strings.IndexAny(stmt[i:], ends); n >= 0 {
 				next = i + n
 			} else {
 				next = len(stmt)
@@ -116,9 +161,9 @@ func sqlCode(stmt string, d dialect) (string, error) {
 			next = j
 		case c == '\'' || c == '"':
 			eString := d.eString && c == '\'' && i > 0 && (stmt[i-1] == 'e' || stmt[i-1] == 'E') && (i == 1 || !isNameByte(stmt[i-2]))
-			next = quoted(i, c, d.backslash || eString, true)
+			next = quoted(i, c, d.backslash && !(d.ansi && c == '"') || eString, true)
 		case c == '`' && d.backtick:
-			next = quoted(i, '`', d.backslash, true)
+			next = quoted(i, '`', d.nameEscapes, true)
 		case c == '[' && d.brackets:
 			next = quoted(i, ']', false, d.bracketPairs)
 		case c == '$' && d.dollar && (i == 0 || !isNameByte(stmt[i-1])):
@@ -146,14 +191,35 @@ func sqlCode(stmt string, d dialect) (string, error) {
 
 var (
 	readingWords = regexp.MustCompile(`^(SELECT|WITH|EXPLAIN|SHOW|DESCRIBE)\b`)
-	writingWords = regexp.MustCompile(`\b(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|MERGE|CALL|EXEC|EXECUTE|GRANT|REVOKE|REPLACE|VACUUM|ANALYZE|ATTACH|DETACH|INTO|COMMIT)\b`)
-	// SQL Server runs statements that follow each other without a semicolon.
-	mssqlWords  = regexp.MustCompile(`\b(SHUTDOWN|KILL|BACKUP|RESTORE|DBCC|BULK|RECONFIGURE|DENY|WRITETEXT|UPDATETEXT)\b`)
+	writingWords = regexp.MustCompile(`\b(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|MERGE|CALL|EXEC|GRANT|REVOKE|REPLACE|VACUUM|ANALYZE|ATTACH|DETACH|INTO)\b`)
+	// SQL Server runs statements that follow each other without a semicolon,
+	// and one of them could end the transaction that is to be rolled back.
+	mssqlWords  = regexp.MustCompile(`\b(EXECUTE|COMMIT|ROLLBACK|SAVE|SET|USE|SHUTDOWN|KILL|BACKUP|RESTORE|DBCC|BULK|RECONFIGURE|DENY|WRITETEXT|UPDATETEXT)\b`)
 	sqliteWords = regexp.MustCompile(`\bPRAGMA\b`)
 )
 
-func validateReadQuery(stmt string, d dsn.Driver) error {
-	for n, rules := range dialectsFor(d) {
+// innerSemicolon reports a semicolon anywhere but at the end, whatever it
+// stands in.
+func innerSemicolon(stmt string) bool {
+	return strings.Contains(strings.TrimSuffix(strings.TrimSpace(stmt), ";"), ";")
+}
+
+var errOneStatement = errors.New("query must contain exactly one statement")
+
+func validateReadQuery(stmt string, d dsn.Driver, charset string) error {
+	if isMySQLFamily(d) {
+		if upper := strings.ToUpper(stmt); strings.Contains(upper, "OUTFILE") || strings.Contains(upper, "DUMPFILE") {
+			return errors.New("query must not write files")
+		}
+		switch d {
+		case dsn.DriverMySQL, dsn.DriverMariaDB, dsn.DriverPercona: // asks the server, see openReadRows
+		default:
+			if innerSemicolon(stmt) {
+				return errors.New("query must contain exactly one statement, and on this database no semicolon, not even in a string")
+			}
+		}
+	}
+	for n, rules := range dialectsFor(d, charset) {
 		code, err := sqlCode(stmt, rules)
 		if err != nil {
 			if n > 0 {
@@ -166,7 +232,7 @@ func validateReadQuery(stmt string, d dsn.Driver) error {
 			return errors.New("query must not be empty")
 		}
 		if _, rest, found := strings.Cut(code, ";"); found && strings.TrimSpace(rest) != "" {
-			return errors.New("query must contain exactly one statement")
+			return errOneStatement
 		}
 		if !readingWords.MatchString(code) {
 			return errors.New("query only allows read-oriented statements: SELECT, WITH, EXPLAIN, SHOW, DESCRIBE")
@@ -184,7 +250,9 @@ func validateReadQuery(stmt string, d dsn.Driver) error {
 //
 //   - PostgreSQL and its relatives prepare it, which takes one statement only,
 //     in a read-only transaction.
-//   - MySQL, MariaDB and Percona run it in a read-only transaction.
+//   - MySQL, MariaDB and Percona run it in a read-only transaction, after
+//     preparing it, which takes one statement only, if a semicolon stands
+//     inside it.
 //   - SQLite sets query_only on the connection for the time of the query.
 //   - SQL Server has no read-only transaction; its transaction is rolled back.
 //   - The others run it as it is.
@@ -245,6 +313,16 @@ func (a *AppServer) openReadRows(ctx context.Context, stmt string) (rows *sql.Ro
 			return nil, release, err
 		}
 		undo = append(undo, func() { _ = tx.Rollback() })
+		if a.driver != dsn.DriverMSSQL && innerSemicolon(stmt) {
+			// With multiStatements in the connection string the server would
+			// run several statements, and a COMMIT among them would end the
+			// transaction.
+			prepared, err := tx.PrepareContext(ctx, stmt)
+			if err != nil {
+				return nil, release, fmt.Errorf("%w: %v", errOneStatement, err)
+			}
+			_ = prepared.Close()
+		}
 		query = tx.QueryContext
 	default:
 		query = a.db.QueryContext

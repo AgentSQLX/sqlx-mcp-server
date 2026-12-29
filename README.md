@@ -31,7 +31,7 @@ against `SHA256SUMS` from the same page, unpack it and start the server:
 
 ```bash
 shasum -a 256 -c --ignore-missing SHA256SUMS   # on Linux: sha256sum -c …
-tar -xzf sql-mcp-v1.0.0-darwin-arm64.tar.gz
+tar -xzf sql-mcp-v1.0.1-darwin-arm64.tar.gz
 ./sql-mcp serve --listen 127.0.0.1:8088 --data-dir ./data
 ```
 
@@ -116,7 +116,7 @@ mkdir -p data
 docker run --rm -p 127.0.0.1:8088:8088 \
   -v "$PWD/data:/app/data" \
   -e OAUTH_ISSUER=http://localhost:8088 \
-  ghcr.io/longkeyy/sqlx-mcp-server:v1.0.0
+  ghcr.io/longkeyy/sqlx-mcp-server:v1.0.1
 ```
 
 `latest` follows the newest stable release. To run the current source instead, build
@@ -163,7 +163,7 @@ docker compose down                         # stop; ./data stays
 | `ADMIN_TOKEN` | Admin password of the UI, at least 16 visible ASCII characters. |
 | `OAUTH_ISSUER` | Address the clients use, to turn on [OAuth sign-in](docs/oauth.md): `http://localhost:8088` for this machine, or a public `https://` address behind a TLS proxy. Empty: keys only. |
 | `PORT` | Host port, 8088 by default. Change `OAUTH_ISSUER` with it. |
-| `SQL_MCP_IMAGE` | Another image, for example a fixed version `ghcr.io/longkeyy/sqlx-mcp-server:v1.0.0`. |
+| `SQL_MCP_IMAGE` | Another image, for example a fixed version `ghcr.io/longkeyy/sqlx-mcp-server:v1.0.1`. |
 | `DB_URL` | The default database, see below. |
 
 The compose file defaults `DB_URL` to `sqlite:///app/data/sql-mcp.db` and mounts `./data` to `/app/data`, so the database survives container restarts.
@@ -975,16 +975,31 @@ Object descriptions use semantic JSON. Table descriptions return columns and ind
 
 ### Read Query Guard
 
-The `query` tool enforces a read-oriented contract before sending SQL to the database.
+The `query` tool only reads, and two things see to that.
 
-The guard:
+First the statement text is checked, read by the quoting and comment rules of the database it goes to. The guard:
 
-- Strips or ignores comments before classification.
-- Rejects multiple statements.
-- Allows read-oriented leading forms such as `SELECT`, `WITH`, `EXPLAIN`, `SHOW`, and `DESCRIBE`.
-- Rejects known mutating forms such as `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `MERGE`, `CALL`, `EXEC`, `GRANT`, `REVOKE`, and unsafe SQLite pragmas.
+- Ignores what is inside comments, strings and quoted names.
+- Rejects multiple statements, unterminated quotes and comments, and MySQL executable comments.
+- Allows `SELECT`, `WITH`, `EXPLAIN`, `SHOW` and `DESCRIBE` to lead.
+- Rejects mutating words anywhere else, such as `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`, `CALL`, `EXEC`, `GRANT` and `INTO`, and `PRAGMA` on SQLite. On SQL Server, which needs no semicolon between statements, also `COMMIT`, `ROLLBACK`, `SET`, `USE` and others.
 
-This is a guardrail, not a complete sandbox. SQL dialects can expose side effects through functions, extensions, or special statement forms. Production deployments should still use least-privilege database accounts.
+How MySQL reads a statement depends on server settings and the character set, so two rules there look at the whole text. `OUTFILE` and `DUMPFILE` are refused wherever they stand, even in a string. A semicolon that is not at the end is accepted only if MySQL, MariaDB or Percona prepare the statement as a single one.
+
+TiDB, Doris, StarRocks and OceanBase comment in ways of their own and have no read-only mode to fall back on, so there the whole text is judged: no semicolon except at the end, no executable comment, and none of the writing words anywhere, not even in a string or a comment.
+
+Then the database is asked to hold the statement to reading as well, which also covers what the text does not show, such as a function that writes:
+
+| Database | Enforcement |
+| --- | --- |
+| PostgreSQL, CockroachDB, Greenplum, openGauss, MogDB | Prepared, so one statement only, in a read-only transaction |
+| MySQL, MariaDB, Percona | Read-only transaction |
+| SQLite | `query_only` on the connection for the time of the query |
+| SQL Server | The transaction is rolled back |
+| TiDB, Doris, StarRocks, OceanBase | The whole text, see above |
+| ClickHouse | The text check; the server takes one statement |
+
+This is a guardrail, not a complete sandbox: a function or extension can still have effects that no transaction undoes, such as writing to another server. Give the server a database account with no more rights than it needs; where reads must be guaranteed, make that account read-only.
 
 ### Metadata Lookup
 
@@ -1070,7 +1085,7 @@ Build the archives of a release, for all six platforms or a subset, and publish 
 as described in [Releasing](docs/releasing.md):
 
 ```bash
-make release VERSION=v1.0.0
+make release VERSION=v1.0.1
 ```
 
 ## License

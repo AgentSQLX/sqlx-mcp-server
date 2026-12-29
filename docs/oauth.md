@@ -127,7 +127,8 @@ docker run -p 127.0.0.1:8088:8088 -e OAUTH_ISSUER=http://localhost:8088 …
   30 days from the login. After that it signs in again. A client that did not
   ask for `offline_access` signs in again after an hour.
 
-**Access tokens** → **OAuth grants** lists the approvals. Revoking one takes
+**Access tokens** → **OAuth grants** lists the approvals, including one that its
+device has not collected yet, so it can still be taken back. Revoking one takes
 effect on the next tool call of that client alone, and does not reopen anonymous
 access.
 

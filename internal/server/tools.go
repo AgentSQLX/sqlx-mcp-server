@@ -126,7 +126,7 @@ func (a *AppServer) queryToolHandler(ctx context.Context, request mcp.CallToolRe
 	if !ok {
 		return nil, errors.New("invalid or missing 'sql' parameter")
 	}
-	if err := validateReadQuery(sqlStmt); err != nil {
+	if err := validateReadQuery(sqlStmt, a.driver, a.charset()); err != nil {
 		return nil, err
 	}
 
@@ -135,12 +135,12 @@ func (a *AppServer) queryToolHandler(ctx context.Context, request mcp.CallToolRe
 		maxRows = int(maxRowsParam)
 	}
 
-	rows, err := a.db.QueryContext(ctx, sqlStmt)
+	rows, release, err := a.openReadRows(ctx, sqlStmt)
 	if err != nil {
 		log.Printf("Query error: %v\n", err)
 		return nil, fmt.Errorf("query execution failed: %v", err)
 	}
-	defer rows.Close()
+	defer release()
 
 	results, err := parseSQLRowsWithLimit(rows, maxRows)
 	if err != nil {
@@ -863,133 +863,6 @@ func normalizeSQLValue(value interface{}) interface{} {
 	default:
 		return v
 	}
-}
-
-func validateReadQuery(sqlStmt string) error {
-	cleaned := strings.TrimSpace(stripSQLComments(sqlStmt))
-	if cleaned == "" {
-		return errors.New("query must not be empty")
-	}
-	if hasMultipleStatements(cleaned) {
-		return errors.New("query must contain exactly one statement")
-	}
-
-	upper := strings.ToUpper(strings.TrimSpace(strings.TrimSuffix(cleaned, ";")))
-	allowedLeading := regexp.MustCompile(`^(SELECT|WITH|EXPLAIN|SHOW|DESCRIBE)\b`)
-	if !allowedLeading.MatchString(upper) {
-		return errors.New("query only allows read-oriented statements: SELECT, WITH, EXPLAIN, SHOW, DESCRIBE")
-	}
-
-	upperWithoutLiterals := strings.ToUpper(stripSQLStringLiterals(upper))
-	blocked := regexp.MustCompile(`\b(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|MERGE|CALL|EXEC|GRANT|REVOKE|REPLACE|VACUUM|ANALYZE|ATTACH|DETACH)\b`)
-	if blocked.MatchString(upperWithoutLiterals) {
-		return errors.New("query contains a mutating or unsafe SQL keyword; use execute for write operations")
-	}
-	if strings.Contains(upperWithoutLiterals, "PRAGMA WRITABLE_SCHEMA") {
-		return errors.New("query contains an unsafe SQLite pragma")
-	}
-	return nil
-}
-
-func stripSQLComments(sqlStmt string) string {
-	var b strings.Builder
-	inSingle := false
-	inDouble := false
-	inLineComment := false
-	inBlockComment := false
-	runes := []rune(sqlStmt)
-
-	for i := 0; i < len(runes); i++ {
-		ch := runes[i]
-		next := rune(0)
-		if i+1 < len(runes) {
-			next = runes[i+1]
-		}
-
-		if inLineComment {
-			if ch == '\n' {
-				inLineComment = false
-				b.WriteRune(ch)
-			}
-			continue
-		}
-		if inBlockComment {
-			if ch == '*' && next == '/' {
-				inBlockComment = false
-				i++
-			}
-			continue
-		}
-		if !inSingle && !inDouble && ch == '-' && next == '-' {
-			inLineComment = true
-			i++
-			continue
-		}
-		if !inSingle && !inDouble && ch == '/' && next == '*' {
-			inBlockComment = true
-			i++
-			continue
-		}
-		if ch == '\'' && !inDouble {
-			inSingle = !inSingle
-		}
-		if ch == '"' && !inSingle {
-			inDouble = !inDouble
-		}
-		b.WriteRune(ch)
-	}
-	return b.String()
-}
-
-func hasMultipleStatements(sqlStmt string) bool {
-	inSingle := false
-	inDouble := false
-	runes := []rune(sqlStmt)
-	for i, ch := range runes {
-		if ch == '\'' && !inDouble {
-			inSingle = !inSingle
-			continue
-		}
-		if ch == '"' && !inSingle {
-			inDouble = !inDouble
-			continue
-		}
-		if ch == ';' && !inSingle && !inDouble {
-			rest := strings.TrimSpace(string(runes[i+1:]))
-			return rest != ""
-		}
-	}
-	return false
-}
-
-func stripSQLStringLiterals(sqlStmt string) string {
-	var b strings.Builder
-	inSingle := false
-	inDouble := false
-	runes := []rune(sqlStmt)
-	for i := 0; i < len(runes); i++ {
-		ch := runes[i]
-		if ch == '\'' && !inDouble {
-			if inSingle && i+1 < len(runes) && runes[i+1] == '\'' {
-				i++
-				continue
-			}
-			inSingle = !inSingle
-			b.WriteRune(' ')
-			continue
-		}
-		if ch == '"' && !inSingle {
-			inDouble = !inDouble
-			b.WriteRune(' ')
-			continue
-		}
-		if inSingle || inDouble {
-			b.WriteRune(' ')
-			continue
-		}
-		b.WriteRune(ch)
-	}
-	return b.String()
 }
 
 func parseQualifiedObjectName(input string) qualifiedObjectName {

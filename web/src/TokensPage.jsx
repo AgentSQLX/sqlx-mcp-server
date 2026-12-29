@@ -99,7 +99,9 @@ function Grants({ api, tokens, instances, onRevoke }) {
           <Card key={g.id} data-testid={"oauth-grant-" + g.id} title={<bdi>{g.client_name || g.client_id}</bdi>}>
             <div className="instance-details">
               <div>{g.instances.map((id) => names.get(id) ?? id).join(", ")}</div>
-              <div className="instance-secondary">{g.device ? "Device" : "Application"} · {when(g.created_at)} – {when(g.expires_at, { time: false })}</div>
+              <div className="instance-secondary">{g.device ? "Device" : "Application"} · {g.pending
+                ? `Approved, not collected yet · ${when(g.created_at)}`
+                : `${when(g.created_at)} – ${when(g.expires_at, { time: false })}`}</div>
             </div>
             <Space>
               <IconIndicator icon={<ReadOnlyIcon />} label="Read" />

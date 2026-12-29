@@ -280,3 +280,28 @@ func TestOAuthApprovedRegistrationStays(t *testing.T) {
 		t.Fatal("unapproved registration:", err)
 	}
 }
+
+// An approval that its client has not collected yet is listed too, so that the
+// administrator who has second thoughts can take it back.
+func TestOAuthUncollectedApprovalCanBeRevoked(t *testing.T) {
+	m := oauthStore(t, t.TempDir())
+	ctx := t.Context()
+	g, err := m.ApproveOAuth(ctx, OAuthGrant{ClientID: "client", Resource: testIssuer + "/mcp", Device: true, Instances: []string{"app"}}, time.Now().Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := m.OAuthGrants(ctx)
+	if err != nil || len(list) != 1 || list[0].ID != g.ID || !list[0].Pending {
+		t.Fatal("uncollected approval:", list, err)
+	}
+	if ok, err := m.RevokeOAuth(ctx, g.ID); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if _, err := m.ExchangeOAuth(ctx, g.ID, true); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal("revoked before it was collected:", err)
+	}
+	_, pair := approved(t, m, testIssuer+"/mcp")
+	if list, err = m.OAuthGrants(ctx); err != nil || len(list) != 1 || list[0].Pending || pair.AccessToken == "" {
+		t.Fatal("collected approval:", list, err)
+	}
+}

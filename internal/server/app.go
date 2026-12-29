@@ -71,6 +71,14 @@ func openConnectionPool(dsnConfig *dsn.Config, cfg config.DatabaseConfig) (*sql.
 	return db, nil
 }
 
+// charset is the character set the connection asks a MySQL server for.
+func (a *AppServer) charset() string {
+	if a.dsnConfig == nil || !isMySQLFamily(a.driver) {
+		return ""
+	}
+	return charsetOf(a.dsnConfig.ConnStr)
+}
+
 func (a *AppServer) close() {
 	if a.db != nil {
 		_ = a.db.Close()

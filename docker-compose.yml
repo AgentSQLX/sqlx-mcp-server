@@ -1,6 +1,6 @@
 services:
   sql-mcp:
-    image: ${SQL_MCP_IMAGE:-longkeyy/sqlx-mcp-server:latest}
+    image: ${SQL_MCP_IMAGE:-ghcr.io/longkeyy/sqlx-mcp-server:latest}
     container_name: sql-mcp
     restart: unless-stopped
     ports:

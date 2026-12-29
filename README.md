@@ -124,20 +124,47 @@ it with `docker build -t sqlx-mcp:local .` and use that name. Where
 `proxy.golang.org` is out of reach, add
 `--build-arg GOPROXY=https://goproxy.cn,direct`.
 
-Docker Compose uses the image that `SQL_MCP_IMAGE` names, here or in `.env`. The
-default, `longkeyy/sqlx-mcp-server:latest` on Docker Hub, is not updated by the
-releases.
+### Docker Compose
+
+In a new directory, or in a checkout of this repository:
 
 ```bash
-mkdir -p data
-SQL_MCP_IMAGE=ghcr.io/longkeyy/sqlx-mcp-server:v1.0.0 docker compose up -d
+curl -fsSLO https://raw.githubusercontent.com/longkeyy/sqlx-mcp-server/main/docker-compose.yml
+umask 077
+printf 'ADMIN_TOKEN=%s\nOAUTH_ISSUER=http://localhost:8088\n' "$(openssl rand -hex 24)" > .env
+docker compose up -d
 ```
 
-By default, `docker-compose.yml` maps:
+In a checkout, skip `curl`, and if you already have a `.env`, add the two lines to
+it instead of overwriting it.
 
-```text
-http://localhost:8088/mcp
+Then:
+
+1. Open `http://localhost:8088/` and sign in with the `ADMIN_TOKEN` from `.env`.
+2. Add your databases on the page. A database that runs on the Docker host is
+   reached as `host.docker.internal`, not `localhost` (on Linux, add
+   `extra_hosts: ["host.docker.internal:host-gateway"]` to the service).
+3. Connect a client. With OAuth, `codex mcp add sql-mcp --url
+   http://localhost:8088/mcp` opens the approval page. With a key, create one
+   under **Access tokens** and use [a client example](#client-examples).
+
+Day-to-day commands:
+
+```bash
+docker compose logs -f                      # server log
+docker compose pull && docker compose up -d # update to the newest release
+docker compose down                         # stop; ./data stays
 ```
+
+`.env` settings:
+
+| Variable | Use |
+| --- | --- |
+| `ADMIN_TOKEN` | Admin password of the UI, at least 16 visible ASCII characters. |
+| `OAUTH_ISSUER` | Address the clients use, to turn on [OAuth sign-in](docs/oauth.md): `http://localhost:8088` for this machine, or a public `https://` address behind a TLS proxy. Empty: keys only. |
+| `PORT` | Host port, 8088 by default. Change `OAUTH_ISSUER` with it. |
+| `SQL_MCP_IMAGE` | Another image, for example a fixed version `ghcr.io/longkeyy/sqlx-mcp-server:v1.0.0`. |
+| `DB_URL` | The default database, see below. |
 
 The compose file defaults `DB_URL` to `sqlite:///app/data/sql-mcp.db` and mounts `./data` to `/app/data`, so the database survives container restarts.
 

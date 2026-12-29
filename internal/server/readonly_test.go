@@ -74,7 +74,25 @@ func TestReadQueryFollowsTheDialect(t *testing.T) {
 		{dsn.DriverDoris, false, "SELECT 'a;b'"},
 		{dsn.DriverDoris, true, "SELECT 'ab';"},
 
+		// TiDB, Doris, StarRocks and OceanBase comment in their own ways, so
+		// there the whole text is judged, not a reading of it.
+		{dsn.DriverTiDB, false, "WITH a AS (SELECT 1) /*T! DELETE FROM t */"},
+		{dsn.DriverTiDB, false, "/*T! SET GLOBAL x = 1 # */ SELECT 1"},
+		{dsn.DriverStarRocks, false, "WITH a AS (SELECT 1) -- x\r DELETE FROM t"},
+		{dsn.DriverDoris, false, "WITH a AS (SELECT 1) --'\n DELETE FROM t WHERE (SELECT 1) -- '"},
+		{dsn.DriverDoris, false, "WITH a AS (SELECT 1) /* /* */ ' */ DELETE FROM t WHERE 1 -- '"},
+		{dsn.DriverDoris, false, "/* /* */ SELECT 1 */ SET GLOBAL x = 1"},
+		{dsn.DriverOceanBase, false, "-- x\r SET GLOBAL x = 1 -- \n SELECT 1"},
+		{dsn.DriverTiDB, false, "WITH a AS (SELECT 1.0DELETE FROM t"},
+		{dsn.DriverTiDB, true, "-- who signed up\n/* this week */ SELECT last_update, 'a' FROM t -- newest"},
+		{click, false, "/* /* */ SELECT 1 */ SYSTEM SHUTDOWN"},
+		{click, true, "--users\nSELECT 'delete' FROM t"},
+
 		{ms, false, `SELECT 1 ROLLBACK DISABLE TRIGGER ALL ON t`},
+		{ms, false, `SELECT 1.0ROLLBACK SELECT 1.0DELETE FROM t`},
+		{ms, false, `SELECT 1eDELETE FROM t`},
+		{ms, false, `SELECT 0x1UPDATE t`},
+		{ms, true, `SELECT col1, t2.x FROM t2 OPTION (RECOMPILE, USE HINT('DISABLE_PARAMETER_SNIFFING'))`},
 		{ms, false, "SELECT 1 --\r DELETE FROM t"},
 		{ms, false, `SELECT 1 SAVE TRANSACTION s`},
 		{ms, false, `SELECT 1 SET IMPLICIT_TRANSACTIONS ON`},
@@ -94,7 +112,7 @@ func TestReadQueryFollowsTheDialect(t *testing.T) {
 func TestReadQueryFollowsTheCharacterSet(t *testing.T) {
 	const stmt = "SELECT '\u4e2d', ' DELETE FROM t -- '"
 	for charset, ok := range map[string]bool{"": true, "utf8mb4": true, "gbk": false, "big5": false} {
-		if err := validateReadQuery(stmt, dsn.DriverTiDB, charset); (err == nil) != ok {
+		if err := validateReadQuery(stmt, dsn.DriverMariaDB, charset); (err == nil) != ok {
 			t.Errorf("charset %q: %v", charset, err)
 		}
 	}
@@ -210,7 +228,7 @@ func TestMySQLQueryCannotWrite(t *testing.T) {
 	}
 	app := seedReadOnlyCheck(t, url)
 	ctx := context.Background()
-	for _, stmt := range []string{`DROP FUNCTION IF EXISTS ro_wipe`, `CREATE FUNCTION ro_wipe() RETURNS int MODIFIES SQL DATA BEGIN DELETE FROM ro_check; RETURN 1; END`} {
+	for _, stmt := range []string{`DROP FUNCTION IF EXISTS ro_wipe`, `CREATE FUNCTION ro_wipe() RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN DELETE FROM ro_check; RETURN 1; END`} {
 		if _, err := app.db.ExecContext(ctx, stmt); err != nil {
 			t.Fatal(err)
 		}

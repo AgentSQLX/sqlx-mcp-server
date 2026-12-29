@@ -984,7 +984,9 @@ First the statement text is checked, read by the quoting and comment rules of th
 - Allows `SELECT`, `WITH`, `EXPLAIN`, `SHOW` and `DESCRIBE` to lead.
 - Rejects mutating words anywhere else, such as `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP`, `CALL`, `EXEC`, `GRANT` and `INTO`, and `PRAGMA` on SQLite. On SQL Server, which needs no semicolon between statements, also `COMMIT`, `ROLLBACK`, `SET`, `USE` and others.
 
-How MySQL reads a statement depends on server settings and the character set, so two rules there look at the whole text. `OUTFILE` and `DUMPFILE` are refused wherever they stand, even in a string. A semicolon that is not at the end is accepted only if MySQL, MariaDB or Percona prepare the statement as a single one; TiDB, Doris, StarRocks and OceanBase refuse it, so a query there cannot hold a semicolon in a string.
+How MySQL reads a statement depends on server settings and the character set, so two rules there look at the whole text. `OUTFILE` and `DUMPFILE` are refused wherever they stand, even in a string. A semicolon that is not at the end is accepted only if MySQL, MariaDB or Percona prepare the statement as a single one.
+
+TiDB, Doris, StarRocks and OceanBase comment in ways of their own and have no read-only mode to fall back on, so there the whole text is judged: no semicolon except at the end, no executable comment, and none of the writing words anywhere, not even in a string or a comment.
 
 Then the database is asked to hold the statement to reading as well, which also covers what the text does not show, such as a function that writes:
 
@@ -994,7 +996,8 @@ Then the database is asked to hold the statement to reading as well, which also 
 | MySQL, MariaDB, Percona | Read-only transaction |
 | SQLite | `query_only` on the connection for the time of the query |
 | SQL Server | The transaction is rolled back |
-| TiDB, Doris, StarRocks, OceanBase, ClickHouse | The text check alone |
+| TiDB, Doris, StarRocks, OceanBase | The whole text, see above |
+| ClickHouse | The text check; the server takes one statement |
 
 This is a guardrail, not a complete sandbox: a function or extension can still have effects that no transaction undoes, such as writing to another server. Give the server a database account with no more rights than it needs; where reads must be guaranteed, make that account read-only.
 

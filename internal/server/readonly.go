@@ -10,6 +10,9 @@ package server
 // character set, so what must not happen there does not rest on the reading:
 // writing files is refused wherever the word stands, and a semicolon inside a
 // statement is only accepted when the server says it is one statement.
+//
+// TiDB, Doris, StarRocks and OceanBase offer nothing to hold a statement to
+// reading, and comment in ways of their own. There the whole text is judged.
 
 import (
 	"context"
@@ -206,17 +209,82 @@ func innerSemicolon(stmt string) bool {
 
 var errOneStatement = errors.New("query must contain exactly one statement")
 
+var (
+	errLeading = errors.New("query only allows read-oriented statements: SELECT, WITH, EXPLAIN, SHOW, DESCRIBE")
+	errWriting = errors.New("query contains a mutating or unsafe SQL keyword; use execute for write operations")
+)
+
+// afterLeadingComments returns stmt from its first word on, skipping only
+// comments that every database ends at the same place. Any other leading text
+// stays, so that no database can take a later word for the first one.
+func afterLeadingComments(stmt string, dashNeedsBlank bool) string {
+	dashes := "--"
+	if dashNeedsBlank {
+		dashes = "-- "
+	}
+	for {
+		stmt = strings.TrimLeft(stmt, " \t\r\n")
+		switch {
+		case strings.HasPrefix(stmt, dashes), strings.HasPrefix(stmt, "#"):
+			line, rest, _ := strings.Cut(stmt, "\n")
+			if strings.Contains(strings.TrimSuffix(line, "\r"), "\r") {
+				return stmt // some end the comment at this carriage return
+			}
+			stmt = rest
+		case strings.HasPrefix(stmt, "/*"):
+			body, rest, closed := strings.Cut(stmt[2:], "*/")
+			if !closed || strings.Contains(body, "/*") || strings.HasPrefix(body, "!") || strings.HasPrefix(body, "M!") || strings.HasPrefix(body, "T!") {
+				return stmt // nested in some, run by others
+			}
+			stmt = rest
+		default:
+			return stmt
+		}
+	}
+}
+
+// numbers matches a numeric literal. A keyword may follow one without a blank,
+// as in 1.0DELETE, where a word boundary would not see it.
+var numbers = regexp.MustCompile(`(^|[^A-Za-z0-9_])(?:0[xX][0-9A-Fa-f]*|[0-9]+(?:\.[0-9]*)?(?:[eE][+-]?[0-9]*)?)`)
+
+func splitNumbers(code string) string { return numbers.ReplaceAllString(code, "${1} ") }
+
+// useHint is SQL Server's OPTION (USE HINT (...)), which changes no database.
+var useHint = regexp.MustCompile(`\bUSE\s+HINT\s*\(`)
+
+// validateWholeText judges a statement without reading it: one statement that
+// begins by reading and holds no word that writes, not even in a string or a
+// comment.
+func validateWholeText(stmt string) error {
+	if innerSemicolon(stmt) {
+		return errors.New("query must contain exactly one statement, and on this database no semicolon, not even in a string")
+	}
+	upper := strings.ToUpper(stmt)
+	if strings.Contains(upper, "/*!") || strings.Contains(upper, "/*M!") || strings.Contains(upper, "/*T!") {
+		return errors.New("query must not contain executable comments")
+	}
+	if !readingWords.MatchString(strings.ToUpper(afterLeadingComments(stmt, true))) {
+		return errLeading
+	}
+	if writingWords.MatchString(splitNumbers(upper)) {
+		return errWriting
+	}
+	return nil
+}
+
 func validateReadQuery(stmt string, d dsn.Driver, charset string) error {
 	if isMySQLFamily(d) {
 		if upper := strings.ToUpper(stmt); strings.Contains(upper, "OUTFILE") || strings.Contains(upper, "DUMPFILE") {
 			return errors.New("query must not write files")
 		}
-		switch d {
-		case dsn.DriverMySQL, dsn.DriverMariaDB, dsn.DriverPercona: // asks the server, see openReadRows
-		default:
-			if innerSemicolon(stmt) {
-				return errors.New("query must contain exactly one statement, and on this database no semicolon, not even in a string")
-			}
+	}
+	switch d {
+	case dsn.DriverTiDB, dsn.DriverDoris, dsn.DriverStarRocks, dsn.DriverOceanBase:
+		return validateWholeText(stmt)
+	case dsn.DriverClickHouse:
+		// The server takes one statement, so its first word says what it does.
+		if !readingWords.MatchString(strings.ToUpper(afterLeadingComments(stmt, false))) {
+			return errLeading
 		}
 	}
 	for n, rules := range dialectsFor(d, charset) {
@@ -235,10 +303,14 @@ func validateReadQuery(stmt string, d dsn.Driver, charset string) error {
 			return errOneStatement
 		}
 		if !readingWords.MatchString(code) {
-			return errors.New("query only allows read-oriented statements: SELECT, WITH, EXPLAIN, SHOW, DESCRIBE")
+			return errLeading
+		}
+		code = splitNumbers(code)
+		if d == dsn.DriverMSSQL {
+			code = useHint.ReplaceAllString(code, "(")
 		}
 		if writingWords.MatchString(code) || d == dsn.DriverMSSQL && mssqlWords.MatchString(code) || d == dsn.DriverSQLite && sqliteWords.MatchString(code) {
-			return errors.New("query contains a mutating or unsafe SQL keyword; use execute for write operations")
+			return errWriting
 		}
 	}
 	return nil

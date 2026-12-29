@@ -22,6 +22,42 @@ The SQLite driver is `modernc.org/sqlite`, so SQLite builds can run with `CGO_EN
 - Per-database `database/sql` connection pools.
 - Pure-Go SQLite support for CGO-free builds.
 
+## Agent plugins
+
+Both plugins connect to an existing HTTP service. Start it with the
+[quick start](#quick-start) below, then install the plugin on the machine
+that runs your agents.
+
+| Plugin | Installation from a checkout | Access |
+| --- | --- | --- |
+| [DeepSeek Harness](plugins/dsh/README.md) | `dsh plugin --profile web add "$PWD/plugins/dsh"` | Set `SQLX_MCP_URL` and a dedicated `SQLX_MCP_TOKEN` in the host environment. |
+| [Orca](plugins/orca/README.md) | `orca plugin install "$PWD/plugins/orca" --json` | Review the manifest, then sign in to `http://127.0.0.1:8088/mcp` under **Settings → MCP servers**. |
+
+Limit each grant to the required instances, leave writes disabled and use a
+read-only database account. The Orca plugin uses a fixed address on the agent
+host. See the [remote setup](plugins/orca/README.md#other-hosts-and-ports)
+for another host, port or a runtime without plugin support.
+
+To distribute the plugins without a checkout, run `make plugins`. Copy the
+archives in `dist/plugins/` to the agent host. From that directory, use the
+commands for the plugin you want. Keep the DSH archive available for profile
+reinstalls. For Orca, review the access and follow the approval prompt.
+
+```sh
+# DeepSeek Harness, with pnpm on PATH
+dsh plugin --profile web add "$PWD/dsh-sqlx-mcp-0.1.0.tgz"
+
+# Orca, in a directory without an existing orca/ folder
+tar -xzf sqlx-mcp-orca.tar.gz
+orca plugin install "$PWD/orca" --json
+```
+
+On macOS or Linux with Go and Node.js 24, `make test-plugins` installs test
+dependencies under `scripts/plugin-tests/`, builds the server and tests both
+integrations with temporary SQLite databases. It runs the DSH client and
+exercises Orca's OAuth flow with the MCP SDK. It does not launch Orca or
+require a model API key.
+
 ## Quick Start
 
 Download the archive for your system from the

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "declarative",
+  "id": "sqlx-mcp",
+  "name": "SQLX MCP",
+  "version": "0.1.0",
+  "description": "Connect agents to SQL MCP Server on this host. Browse schemas and query the databases you authorize.",
+  "repository": "https://github.com/longkeyy/sqlx-mcp-server",
+  "license": "MIT",
+  "engines": { "orca": ">=1.4.276" },
+  "contributes": {
+    "mcpServers": [
+      { "name": "sqlx", "url": "http://127.0.0.1:8088/mcp" }
+    ]
+  }
+}

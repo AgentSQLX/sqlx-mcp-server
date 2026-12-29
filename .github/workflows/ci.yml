@@ -87,6 +87,22 @@ jobs:
               }
             }' coverage.out
 
+  plugins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Test DSH and Orca OAuth against temporary SQLite databases
+        run: make test-plugins
+      - name: Package both plugins
+        run: make plugins
+
   web:
     # The main branch ruleset requires a check with this exact name.
     name: web

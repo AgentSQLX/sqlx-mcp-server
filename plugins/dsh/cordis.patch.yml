@@ -1,0 +1,20 @@
+- insert:
+    - id: mcp-sqlx
+      name: '@deepseek-ai/dsh-mcp-client'
+      inject: [credentials]
+      disabled: !!js |-
+        (() => {
+          const raw = process.env.SQLX_MCP_URL
+          if (!process.env.SQLX_MCP_TOKEN?.trim() || !raw || !URL.canParse(raw)) return true
+          if (!/^https?:\/\/[^\s\\/?#@$]+\/(db\/[a-z0-9][a-z0-9_-]*\/)?mcp$/.test(raw)) return true
+          const url = new URL(raw)
+          const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+          return !(url.protocol === 'https:' || (url.protocol === 'http:' && local))
+        })()
+      config:
+        serverName: sqlx
+        transport: streamable-http
+        url: !!js process.env.SQLX_MCP_URL
+        expandTemplates: true
+        headers:
+          Authorization: 'Bearer ${credential:SQLX_MCP_TOKEN}'

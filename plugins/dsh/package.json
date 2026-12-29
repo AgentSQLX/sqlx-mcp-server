@@ -1,0 +1,9 @@
+{
+  "name": "dsh-sqlx-mcp",
+  "version": "0.1.0",
+  "description": "Connect DeepSeek Harness to a SQL MCP Server over Streamable HTTP.",
+  "license": "MIT",
+  "files": ["cordis.patch.yml"],
+  "engines": { "dsh": ">=0.3.0-rc.4 <0.4.0" },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}

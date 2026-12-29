@@ -31,7 +31,7 @@ against `SHA256SUMS` from the same page, unpack it and start the server:
 
 ```bash
 shasum -a 256 -c --ignore-missing SHA256SUMS   # on Linux: sha256sum -c …
-tar -xzf sql-mcp-v1.0.0-darwin-arm64.tar.gz
+tar -xzf sql-mcp-v1.0.1-darwin-arm64.tar.gz
 ./sql-mcp serve --listen 127.0.0.1:8088 --data-dir ./data
 ```
 
@@ -116,7 +116,7 @@ mkdir -p data
 docker run --rm -p 127.0.0.1:8088:8088 \
   -v "$PWD/data:/app/data" \
   -e OAUTH_ISSUER=http://localhost:8088 \
-  ghcr.io/longkeyy/sqlx-mcp-server:v1.0.0
+  ghcr.io/longkeyy/sqlx-mcp-server:v1.0.1
 ```
 
 `latest` follows the newest stable release. To run the current source instead, build
@@ -163,7 +163,7 @@ docker compose down                         # stop; ./data stays
 | `ADMIN_TOKEN` | Admin password of the UI, at least 16 visible ASCII characters. |
 | `OAUTH_ISSUER` | Address the clients use, to turn on [OAuth sign-in](docs/oauth.md): `http://localhost:8088` for this machine, or a public `https://` address behind a TLS proxy. Empty: keys only. |
 | `PORT` | Host port, 8088 by default. Change `OAUTH_ISSUER` with it. |
-| `SQL_MCP_IMAGE` | Another image, for example a fixed version `ghcr.io/longkeyy/sqlx-mcp-server:v1.0.0`. |
+| `SQL_MCP_IMAGE` | Another image, for example a fixed version `ghcr.io/longkeyy/sqlx-mcp-server:v1.0.1`. |
 | `DB_URL` | The default database, see below. |
 
 The compose file defaults `DB_URL` to `sqlite:///app/data/sql-mcp.db` and mounts `./data` to `/app/data`, so the database survives container restarts.
@@ -1080,7 +1080,7 @@ Build the archives of a release, for all six platforms or a subset, and publish 
 as described in [Releasing](docs/releasing.md):
 
 ```bash
-make release VERSION=v1.0.0
+make release VERSION=v1.0.1
 ```
 
 ## License

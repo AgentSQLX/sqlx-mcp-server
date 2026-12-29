@@ -205,13 +205,15 @@ test("an enabled service offers manual device entry even before its first grant"
 
 test("only grants can be revoked in the grants section; static keys retain their actions", async ({ page }) => {
   const grants = ["one", "two"].map((id) => ({ ...client, id, instances: ["app"],
-    created_at: "2026-01-01T00:00:00Z", expires_at: "2099-01-01T00:00:00Z", device: id === "one" }));
+    created_at: "2026-01-01T00:00:00Z", expires_at: "2099-01-01T00:00:00Z", device: id === "one", pending: id === "one" }));
   const state = await mock(page, { grants });
   const t = (id) => page.getByTestId(id);
   await page.goto(origin + "/tokens");
   await expect(t("token-row-Static").getByTestId("token-copy")).toBeVisible();
   const row = t("oauth-grant-one");
   await expect(row).toContainText("Device");
+  await expect(row).toContainText("not collected yet");
+  await expect(t("oauth-grant-two")).not.toContainText("not collected");
   await expect(row).toContainText("App"); // the instance by name
   await expect(row).not.toContainText("test-client"); // an opaque ID tells no one anything
   await expect(row).not.toContainText("T00:00:00Z");

@@ -98,15 +98,17 @@ func (m *Manager) OAuthClient(ctx context.Context, id string) ([]byte, error) {
 }
 
 type OAuthGrant struct {
-	ID           string    `json:"id"`
-	ClientID     string    `json:"client_id"`
-	ClientName   string    `json:"client_name"`
-	Resource     string    `json:"resource"`
-	AllowExecute bool      `json:"allow_execute"`
-	Device       bool      `json:"device"`
-	Instances    []string  `json:"instances"`
-	CreatedAt    time.Time `json:"created_at"`
-	ExpiresAt    time.Time `json:"expires_at"`
+	ID           string `json:"id"`
+	ClientID     string `json:"client_id"`
+	ClientName   string `json:"client_name"`
+	Resource     string `json:"resource"`
+	AllowExecute bool   `json:"allow_execute"`
+	Device       bool   `json:"device"`
+	// Pending is an approval whose client has not collected its tokens yet.
+	Pending   bool      `json:"pending"`
+	Instances []string  `json:"instances"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 // ApproveOAuth pins the selected instances at consent, not at code exchange.
@@ -170,9 +172,9 @@ func (m *Manager) RevokeOAuth(ctx context.Context, id string) (bool, error) {
 }
 
 func (m *Manager) OAuthGrants(ctx context.Context) ([]OAuthGrant, error) {
-	rows, err := m.store.db.QueryContext(ctx, `SELECT g.id,client_id,client_name,resource,allow_execute,device,created,expires,i.instance_id
+	rows, err := m.store.db.QueryContext(ctx, `SELECT g.id,client_id,client_name,resource,allow_execute,device,access_hash IS NULL,created,expires,i.instance_id
  FROM oauth_grants g JOIN oauth_instances i ON i.grant_id=g.id
- WHERE expires>? AND access_hash IS NOT NULL ORDER BY created DESC,g.id,i.instance_id`, time.Now().Unix())
+ WHERE expires>? ORDER BY created DESC,g.id,i.instance_id`, time.Now().Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +184,7 @@ func (m *Manager) OAuthGrants(ctx context.Context) ([]OAuthGrant, error) {
 		var g OAuthGrant
 		var created, expires int64
 		var id string
-		if err := rows.Scan(&g.ID, &g.ClientID, &g.ClientName, &g.Resource, &g.AllowExecute, &g.Device, &created, &expires, &id); err != nil {
+		if err := rows.Scan(&g.ID, &g.ClientID, &g.ClientName, &g.Resource, &g.AllowExecute, &g.Device, &g.Pending, &created, &expires, &id); err != nil {
 			return nil, err
 		}
 		n := len(grants)

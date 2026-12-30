@@ -13,7 +13,6 @@ export function apply(ctx) {
 }
 
 async function probe(ctx) {
-  const gateway = new URL(process.env.SQLX_MCP_URL).pathname === '/mcp'
   const prefix = 'mcp__sqlx__'
   const signal = AbortSignal.timeout(15_000)
   for (;;) {
@@ -28,6 +27,7 @@ async function probe(ctx) {
     }
     await delay(100, undefined, { signal })
   }
+  const gateway = new URL(process.env.SQLX_MCP_URL).pathname === '/mcp'
   const names = ctx.tools.getAll().map(t => t.name).filter(n => n.startsWith(prefix))
   const expected = ['query', 'execute', 'list_objects', 'describe_object']
   if (gateway) expected.push('list_instances')

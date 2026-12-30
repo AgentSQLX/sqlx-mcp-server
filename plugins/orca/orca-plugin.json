@@ -6,7 +6,7 @@
   "name": "SQLX MCP",
   "version": "0.1.0",
   "description": "Connect agents to SQL MCP Server on this host. Browse schemas and query the databases you authorize.",
-  "repository": "https://github.com/longkeyy/sqlx-mcp-server",
+  "repository": "https://github.com/AgentSQLX/sqlx-mcp-server",
   "license": "MIT",
   "engines": { "orca": ">=1.4.276" },
   "contributes": {

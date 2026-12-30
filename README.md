@@ -1,6 +1,6 @@
 # SQL MCP Server
 
-[![CI](https://github.com/longkeyy/sqlx-mcp-server/actions/workflows/ci.yml/badge.svg)](https://github.com/longkeyy/sqlx-mcp-server/actions/workflows/ci.yml)
+[![CI](https://github.com/AgentSQLX/sqlx-mcp-server/actions/workflows/ci.yml/badge.svg)](https://github.com/AgentSQLX/sqlx-mcp-server/actions/workflows/ci.yml)
 
 A Model Context Protocol (MCP) server that exposes SQL databases as MCP tools. It supports MySQL-compatible, PostgreSQL-compatible, SQLite, SQL Server, and ClickHouse databases, with Streamable HTTP and stdio transports, and legacy SSE for older clients.
 
@@ -38,10 +38,14 @@ read-only database account. The Orca plugin uses a fixed address on the agent
 host. See the [remote setup](plugins/orca/README.md#other-hosts-and-ports)
 for another host, port or a runtime without plugin support.
 
-To distribute the plugins without a checkout, run `make plugins`. Copy the
-archives in `dist/plugins/` to the agent host. From that directory, use the
-commands for the plugin you want. Keep the DSH archive available for profile
-reinstalls. For Orca, review the access and follow the approval prompt.
+Download the plugin archive and `SHA256SUMS` from the
+[latest release](https://github.com/AgentSQLX/sqlx-mcp-server/releases/latest)
+and [verify the archive](#quick-start). To build the archives from source,
+run `make plugins` and look in `dist/plugins/`.
+
+On the agent host, run the command for your plugin from the directory
+containing the archive. Keep the DSH archive for profile reinstalls.
+For Orca, review the access and follow the approval prompt.
 
 ```sh
 # DeepSeek Harness, with pnpm on PATH
@@ -61,13 +65,13 @@ require a model API key.
 ## Quick Start
 
 Download the archive for your system from the
-[latest release](https://github.com/longkeyy/sqlx-mcp-server/releases/latest):
+[latest release](https://github.com/AgentSQLX/sqlx-mcp-server/releases/latest):
 `linux`, `darwin` (macOS) or `windows`, for `amd64` (x86-64) or `arm64`. Check it
 against `SHA256SUMS` from the same page, unpack it and start the server:
 
 ```bash
 shasum -a 256 -c --ignore-missing SHA256SUMS   # on Linux: sha256sum -c …
-tar -xzf sql-mcp-v1.0.1-darwin-arm64.tar.gz
+tar -xzf sql-mcp-v1.1.0-darwin-arm64.tar.gz
 ./sql-mcp serve --listen 127.0.0.1:8088 --data-dir ./data
 ```
 
@@ -152,7 +156,7 @@ mkdir -p data
 docker run --rm -p 127.0.0.1:8088:8088 \
   -v "$PWD/data:/app/data" \
   -e OAUTH_ISSUER=http://localhost:8088 \
-  ghcr.io/longkeyy/sqlx-mcp-server:v1.0.1
+  ghcr.io/agentsqlx/sqlx-mcp-server:v1.1.0
 ```
 
 `latest` follows the newest stable release. To run the current source instead, build
@@ -160,12 +164,26 @@ it with `docker build -t sqlx-mcp:local .` and use that name. Where
 `proxy.golang.org` is out of reach, add
 `--build-arg GOPROXY=https://goproxy.cn,direct`.
 
+### Upgrading to v1.1.0
+
+The repository moved to [AgentSQLX/sqlx-mcp-server](https://github.com/AgentSQLX/sqlx-mcp-server).
+The Go module path is now `github.com/AgentSQLX/sqlx-mcp-server`. The
+`sql-mcp` command, MCP endpoints and data directory layout are unchanged.
+For an existing checkout using HTTPS, update the remote with
+`git remote set-url origin https://github.com/AgentSQLX/sqlx-mcp-server.git`.
+
+Earlier images and tags remain at `ghcr.io/longkeyy/sqlx-mcp-server`.
+For v1.1.0, use `ghcr.io/agentsqlx/sqlx-mcp-server:v1.1.0` with your
+existing data mount and credentials. With Compose, set
+`SQL_MCP_IMAGE=ghcr.io/agentsqlx/sqlx-mcp-server:v1.1.0` in `.env`,
+then run `docker compose pull && docker compose up -d`.
+
 ### Docker Compose
 
 In a new directory, or in a checkout of this repository:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/longkeyy/sqlx-mcp-server/main/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/AgentSQLX/sqlx-mcp-server/main/docker-compose.yml
 umask 077
 printf 'ADMIN_TOKEN=%s\nOAUTH_ISSUER=http://localhost:8088\n' "$(openssl rand -hex 24)" > .env
 docker compose up -d
@@ -199,7 +217,7 @@ docker compose down                         # stop; ./data stays
 | `ADMIN_TOKEN` | Admin password of the UI, at least 16 visible ASCII characters. |
 | `OAUTH_ISSUER` | Address the clients use, to turn on [OAuth sign-in](docs/oauth.md): `http://localhost:8088` for this machine, or a public `https://` address behind a TLS proxy. Empty: keys only. |
 | `PORT` | Host port, 8088 by default. Change `OAUTH_ISSUER` with it. |
-| `SQL_MCP_IMAGE` | Another image, for example a fixed version `ghcr.io/longkeyy/sqlx-mcp-server:v1.0.1`. |
+| `SQL_MCP_IMAGE` | Another image, for example a fixed version `ghcr.io/agentsqlx/sqlx-mcp-server:v1.1.0`. |
 | `DB_URL` | The default database, see below. |
 
 The compose file defaults `DB_URL` to `sqlite:///app/data/sql-mcp.db` and mounts `./data` to `/app/data`, so the database survives container restarts.
@@ -1121,7 +1139,7 @@ Build the archives of a release, for all six platforms or a subset, and publish 
 as described in [Releasing](docs/releasing.md):
 
 ```bash
-make release VERSION=v1.0.1
+make release VERSION=v1.1.0
 ```
 
 ## License

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
 )
 
 // openTestManager opens a Manager in a fresh temporary data directory.

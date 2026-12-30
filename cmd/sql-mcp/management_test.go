@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/adminauth"
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
-	"github.com/longkeyy/sqlx-mcp-server/internal/instances"
-	"github.com/longkeyy/sqlx-mcp-server/internal/routing"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/adminauth"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/instances"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/routing"
 )
 
 func TestManagedMetadataAndExternalProtection(t *testing.T) {

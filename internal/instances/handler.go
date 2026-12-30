@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/dsn"
 )
 
 // maxBodyBytes bounds every request body accepted by the handler.

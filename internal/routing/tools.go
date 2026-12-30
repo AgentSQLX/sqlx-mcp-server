@@ -10,9 +10,9 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	mcpserver "github.com/mark3labs/mcp-go/server"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
-	sqlmcp "github.com/longkeyy/sqlx-mcp-server/internal/server"
-	"github.com/longkeyy/sqlx-mcp-server/internal/version"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/dsn"
+	sqlmcp "github.com/AgentSQLX/sqlx-mcp-server/internal/server"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/version"
 )
 
 const (

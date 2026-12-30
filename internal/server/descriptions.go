@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/dsn"
 )
 
 // Base tool descriptions shared by the direct server and the gateway. The

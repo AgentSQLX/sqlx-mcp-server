@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
 )
 
 // createAPIInstance stores an instance through the management API.

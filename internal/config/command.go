@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/adminauth"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/adminauth"
 )
 
 const (

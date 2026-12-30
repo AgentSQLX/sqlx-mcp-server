@@ -7,7 +7,7 @@ import (
 )
 
 // release is set by release builds, with
-// -ldflags "-X github.com/longkeyy/sqlx-mcp-server/internal/version.release=v1.2.3".
+// -ldflags "-X github.com/AgentSQLX/sqlx-mcp-server/internal/version.release=v1.2.3".
 var release string
 
 // String returns the release, such as v1.2.3. A binary built in another way

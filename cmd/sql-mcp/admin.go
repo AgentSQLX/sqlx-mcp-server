@@ -8,8 +8,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/adminauth"
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/adminauth"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
 )
 
 // defaultDataDir is where serve, and the admin command, keep their files when

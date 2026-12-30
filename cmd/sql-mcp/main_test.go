@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/instances"
-	"github.com/longkeyy/sqlx-mcp-server/internal/version"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/instances"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/version"
 )
 
 // TestMain runs the package's tests from an empty working directory. With

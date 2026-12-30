@@ -29,8 +29,8 @@ import (
 	_ "github.com/microsoft/go-mssqldb"
 	_ "modernc.org/sqlite"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
-	"github.com/longkeyy/sqlx-mcp-server/internal/version"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/version"
 )
 
 // Process exit codes are part of the command contract: 2 means the operator

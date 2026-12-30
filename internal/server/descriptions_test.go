@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/dsn"
 )
 
 func TestDatabaseContextDescribe(t *testing.T) {

@@ -21,7 +21,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/tokens"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/tokens"
 	mcpserver "github.com/mark3labs/mcp-go/server"
 )
 

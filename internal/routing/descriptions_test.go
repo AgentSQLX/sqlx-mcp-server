@@ -8,8 +8,8 @@ import (
 	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/mcp"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
-	sqlmcp "github.com/longkeyy/sqlx-mcp-server/internal/server"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
+	sqlmcp "github.com/AgentSQLX/sqlx-mcp-server/internal/server"
 )
 
 // wantBase is the direct server's wording for each forwarded tool. Fixed

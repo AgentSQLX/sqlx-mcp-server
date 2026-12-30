@@ -13,14 +13,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/adminauth"
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
-	"github.com/longkeyy/sqlx-mcp-server/internal/instances"
-	"github.com/longkeyy/sqlx-mcp-server/internal/oauth"
-	"github.com/longkeyy/sqlx-mcp-server/internal/routing"
-	sqlmcp "github.com/longkeyy/sqlx-mcp-server/internal/server"
-	"github.com/longkeyy/sqlx-mcp-server/internal/tokens"
-	"github.com/longkeyy/sqlx-mcp-server/internal/webui"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/adminauth"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/instances"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/oauth"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/routing"
+	sqlmcp "github.com/AgentSQLX/sqlx-mcp-server/internal/server"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/tokens"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/webui"
 	"github.com/mark3labs/mcp-go/mcp"
 )
 

@@ -1,53 +1,82 @@
-# SQL MCP Server for DeepSeek Harness
+# SQLX MCP for DeepSeek Harness
 
-This local [DSH bundle](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)
-connects a profile to a running SQL MCP Server through the built-in
-`@deepseek-ai/dsh-mcp-client`. It uses Streamable HTTP and a Bearer token.
-Install DSH and put `pnpm` on PATH for profile management. Tested with
-DSH `0.3.0-rc.4`, pnpm `10.34.10` and Node.js 24.
+Connect DeepSeek Harness (DSH) to a running [SQL MCP Server](https://github.com/AgentSQLX/sqlx-mcp-server#quick-start)
+to browse schemas and query databases. This bundle configures DSH's built-in
+`@deepseek-ai/dsh-mcp-client` with Streamable HTTP and a Bearer token.
+
+Install DSH and put `pnpm` on PATH for profile management. Tested with DSH
+`0.3.0-rc.4` and `0.4.0-rc.2`, pnpm `10.34.10` and Node.js 24.
 
 ## Install
 
-1. Start `sql-mcp serve` separately. In its **Access tokens** page, create a
-   dedicated token limited to the instances you need. Leave **Allow writes**
-   disabled and use a read-only database account for read-only access.
-   Disabling `execute` blocks that tool only. Keep the admin password and
-   database connection strings on the server.
-2. From the root of a **permanent checkout**, install into the profile you
-   use. These commands use the Web profile. DSH links the bundle directory,
-   so keep it in place.
+Choose one method for the profile you use. The examples use the Web profile.
 
-   ```sh
-   dsh plugin --profile web add "$PWD/plugins/dsh"
-   dsh --profile web --dump-config
+### From a checkout
+
+Run this command at the repository root. DSH links the bundle directory, so
+keep the checkout in place.
+
+```sh
+dsh plugin --profile web add "$PWD/plugins/dsh"
+```
+
+### From Discover or npm
+
+These options require a published release. If the index or package is
+unavailable, use the checkout above.
+
+1. In **Plugins → Experimental plugins**, enable **Custom plugin indexes**.
+2. Open **Discover → Add index source** and paste the AgentSQLX index URL.
+
+   ```text
+   https://raw.githubusercontent.com/AgentSQLX/dsh-index/main/index.json
    ```
 
-   Look for `id: mcp-sqlx`. This confirms configuration only. Avoid registering
-   a second MCP server called `sqlx` in the same profile.
-3. Set both variables in the environment of the DSH host, then start or
-   restart the profile. For example, in Bash or Zsh, enter the token at the
-   hidden prompt.
+3. Find **SQLX MCP** by **AgentSQLX**. Select **Install**, check the source
+   and version for `dsh-sqlx-mcp`, then confirm.
 
-   ```sh
-   export SQLX_MCP_URL=http://127.0.0.1:8088/mcp
-   printf 'SQL MCP token: '
-   IFS= read -rs SQLX_MCP_TOKEN
-   printf '\n'
-   export SQLX_MCP_TOKEN
-   dsh --profile web
-   ```
+To install the same version directly from npm once published, run this
+command instead.
 
-   Use a trusted HTTPS endpoint for a remote server. HTTP is accepted for
-   `127.0.0.1`, `localhost` and `[::1]` on the DSH host. In a container these
-   addresses refer to the container itself. The bundle stays disabled if
-   either variable is missing, the URL is invalid or the route is unsupported.
-   Use a plain endpoint without user information, token paths, query strings
-   or fragments.
+```sh
+dsh plugin --profile web add dsh-sqlx-mcp@0.1.1
+```
 
-   The bundle stores only a credential reference. DSH's local credential
-   provider prefers an existing managed credential named `SQLX_MCP_TOKEN`
-   over the launch environment. Check for a stale entry if access differs
-   from what you expect. Keep tokens out of source files and prompts.
+## Connect
+
+Start `sql-mcp serve` separately. In **Access tokens**, create a dedicated
+token limited to the instances you need. Leave **Allow writes** disabled
+and use a read-only database account for read-only access. Disabling
+`execute` blocks that tool only. Keep the admin password and database
+connection strings on the server.
+
+Run `dsh --profile web --dump-config` and look for `id: mcp-sqlx`. This
+confirms configuration only. Avoid registering a second MCP server called
+`sqlx` in the same profile.
+
+Set both variables in the DSH host environment and restart the profile.
+In Bash or Zsh, enter the token at the hidden prompt.
+
+```sh
+export SQLX_MCP_URL=http://127.0.0.1:8088/mcp
+printf 'SQL MCP token: '
+IFS= read -rs SQLX_MCP_TOKEN
+printf '\n'
+export SQLX_MCP_TOKEN
+dsh --profile web
+```
+
+Use a trusted HTTPS endpoint for a remote server. HTTP is accepted for
+`127.0.0.1`, `localhost` and `[::1]` on the DSH host. In a container these
+addresses refer to the container itself. The bundle stays disabled if
+either variable is missing, the URL is invalid or the route is unsupported.
+Use a plain endpoint without user information, token paths, query strings
+or fragments.
+
+The bundle stores only a credential reference. DSH's local credential
+provider prefers an existing managed credential named `SQLX_MCP_TOKEN`
+over the launch environment. Check for a stale entry if access differs
+from what you expect. Keep tokens out of source files and prompts.
 
 ## Verify
 

@@ -4,10 +4,14 @@
   "execution": "declarative",
   "id": "sqlx-mcp",
   "name": "SQLX MCP",
-  "version": "0.1.0",
-  "description": "Connect agents to SQL MCP Server on this host. Browse schemas and query the databases you authorize.",
-  "repository": "https://github.com/AgentSQLX/sqlx-mcp-server",
+  "version": "0.1.1",
+  "description": "Browse schemas and query MySQL, PostgreSQL, SQLite, SQL Server and ClickHouse from Orca agents. Requires SQL MCP Server on the agent host.",
+  "author": { "name": "AgentSQLX", "url": "https://github.com/AgentSQLX" },
+  "repository": "https://github.com/AgentSQLX/orca-sqlx",
+  "homepage": "https://github.com/AgentSQLX/sqlx-mcp-server",
   "license": "MIT",
+  "icon": "icon.png",
+  "cover": { "path": "cover.png", "alt": "SQLX MCP by AgentSQLX — Database tools for Orca agents" },
   "engines": { "orca": ">=1.4.276" },
   "contributes": {
     "mcpServers": [

@@ -34,7 +34,7 @@ choose. For a direct installation, follow the linked guides.
 
 | Plugin | Where to find it | Access |
 | --- | --- | --- |
-| [DeepSeek Harness](plugins/dsh/README.md) | Add the [AgentSQLX index](https://raw.githubusercontent.com/AgentSQLX/dsh-index/main/index.json) under **Plugins → Discover**. | Set `SQLX_MCP_URL` and a dedicated `SQLX_MCP_TOKEN` in the host environment. |
+| [DeepSeek Harness](plugins/dsh/README.md) | Add the [AgentSQLX index](https://raw.githubusercontent.com/AgentSQLX/dsh-index/main/index.json) under **Plugins → Discover**. | Choose **Connect SQLX MCP** in Desktop or Web (plugin 0.1.2+), or set `SQLX_MCP_URL` and `SQLX_MCP_TOKEN`. |
 | [Orca](plugins/orca/README.md) | **Settings → Plugins**, or [install the Git release](https://github.com/AgentSQLX/orca-sqlx#install). | Review the manifest, then sign in to `http://127.0.0.1:8088/mcp` under **Settings → MCP servers**. |
 
 Limit each grant to the required instances, leave writes disabled and use a
@@ -42,7 +42,7 @@ read-only database account. The Orca plugin uses a fixed address on the agent
 host. See the [remote setup](plugins/orca/README.md#other-hosts-and-ports)
 for another host, port or a runtime without plugin support.
 
-Download the plugin archive and `SHA256SUMS` from the
+For the server release bundles, download the plugin archive and `SHA256SUMS` from the
 [latest release](https://github.com/AgentSQLX/sqlx-mcp-server/releases/latest)
 and [verify the archive](#quick-start). To build the archives from source,
 run `make plugins` and look in `dist/plugins/`.

@@ -27,26 +27,45 @@ await withServer(async ({ cwd, origin, admin }) => {
   assert.ok(token)
 
   const profile = ['--profile', 'sqlx-test']
-  dsh(['plugin', ...profile, 'add', bundle])
+  const source = process.env.SQLX_TEST_PACKAGE || bundle
+  dsh(['plugin', ...profile, 'add', source])
   const auth = { SQLX_MCP_URL: origin + '/mcp', SQLX_MCP_TOKEN: token }
   const config = dsh([...profile, '--dump-config'], auth)
   assert.match(config, /id: mcp-sqlx/)
   assert.ok(!config.includes(token), 'token leaked into composed config')
 
   const patch = join(cwd, 'probe.yml')
-  await writeFile(patch, '- insert:\n    - id: probe\n      inject: [tools]\n      name: ' +
+  const forceEnable = '- id: mcp-sqlx\n  disabled: false\n'
+  await writeFile(patch, forceEnable + '- insert:\n    - id: probe\n      inject: [tools]\n      name: ' +
     JSON.stringify(join(import.meta.dirname, 'probe.mjs')) + '\n')
   for (const path of ['/mcp', '/db/reports/mcp']) {
     const result = dsh([...profile, '--patch', patch], { ...auth, SQLX_MCP_URL: origin + path })
     assert.match(result, /SQLX probe passed/)
     console.log('DSH smoke passed for ' + path)
   }
-  for (const overrides of [{ SQLX_MCP_TOKEN: '' }, { SQLX_MCP_URL: origin + '/mcp?key=unsafe' }]) {
+  for (const overrides of [
+    { SQLX_MCP_TOKEN: '' },
+    { SQLX_MCP_URL: undefined },
+    { SQLX_MCP_URL: origin + '/mcp?key=unsafe' },
+    { SQLX_MCP_URL: 'http://example.invalid/mcp' },
+  ]) {
     const result = dsh([...profile, '--patch', patch], {
       ...auth, ...overrides, SQLX_EXPECT_DISABLED: '1',
     })
     assert.match(result, /SQLX probe passed/)
   }
-  console.log('DSH disabled for missing token or invalid URL')
+  console.log('DSH base profile skips incomplete and invalid token configurations')
   dsh(['plugin', ...profile, 'remove', 'dsh-sqlx-mcp'])
+
+  const web = ['--profile', 'web']
+  dsh(['plugin', ...web, 'add', source])
+  await writeFile(patch, forceEnable +
+    '- insert:\n    - id: account-probe\n      inject: [tools, mcpManager, connectorAccounts, webServer]\n      name: ' +
+    JSON.stringify(join(import.meta.dirname, 'account.mjs')) + '\n')
+  for (const extra of [{}, { SQLX_MCP_URL: origin + '/mcp', SQLX_TEST_ADMIN: admin }]) {
+    const result = dsh([...web, '--patch', patch, '--no-open', '--port', '0'], extra)
+    assert.match(result, /SQLX account passed/)
+  }
+  console.log('DSH manual enable, account authorization, query and sign-out passed')
+  dsh(['plugin', ...web, 'remove', 'dsh-sqlx-mcp'])
 })

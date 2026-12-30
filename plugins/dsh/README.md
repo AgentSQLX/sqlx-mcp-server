@@ -1,8 +1,9 @@
 # SQLX MCP for DeepSeek Harness
 
 Connect DeepSeek Harness (DSH) to a running [SQL MCP Server](https://github.com/AgentSQLX/sqlx-mcp-server#quick-start)
-to browse schemas and query databases. This bundle configures DSH's built-in
-`@deepseek-ai/dsh-mcp-client` with Streamable HTTP and a Bearer token.
+to browse schemas and query databases. On Desktop and Web, the plugin page
+can authorize access using OAuth. A dedicated Bearer token also works for
+headless profiles. Both use Streamable HTTP.
 
 Install DSH and put `pnpm` on PATH for profile management. Tested with DSH
 `0.3.0-rc.4` and `0.4.0-rc.2`, pnpm `10.34.10` and Node.js 24.
@@ -22,8 +23,8 @@ dsh plugin --profile web add "$PWD/plugins/dsh"
 
 ### From Discover or npm
 
-These options require a published release. If the index or package is
-unavailable, use the checkout above.
+On Desktop use Discover in the app. If upgrading from 0.1.1, update the
+bundle to 0.1.2 or later, then enable it again.
 
 1. In **Plugins → Experimental plugins**, enable **Custom plugin indexes**.
 2. Open **Discover → Add index source** and paste the AgentSQLX index URL.
@@ -35,14 +36,33 @@ unavailable, use the checkout above.
 3. Find **SQLX MCP** by **AgentSQLX**. Select **Install**, check the source
    and version for `dsh-sqlx-mcp`, then confirm.
 
-To install the same version directly from npm once published, run this
-command instead.
+To install in the Web profile from npm, run this command instead.
 
 ```sh
-dsh plugin --profile web add dsh-sqlx-mcp@0.1.1
+dsh plugin --profile web add dsh-sqlx-mcp@0.1.2
 ```
 
 ## Connect
+
+### Desktop and Web with OAuth
+
+1. Start `sql-mcp serve` separately. Open <http://127.0.0.1:8088/> to set
+   the admin password and add a database. Use a read-only database account.
+2. With both environment variables unset, enable **SQLX MCP** under **Plugins**.
+   Select **Connect SQLX MCP** on its page. DSH waits for your approval
+   before connecting to `http://127.0.0.1:8088/mcp`.
+3. In the browser on the DSH host, approve only the databases you need.
+   Return to DSH to check the connection. The plugin requests read access
+   and offline renewal. You can sign out on the same plugin page. Revoke
+   the grant in SQL MCP Server to end access on the server as well.
+
+For another endpoint, set only `SQLX_MCP_URL` and restart DSH. The address
+must be reachable by DSH and the approving browser. See the server's
+[OAuth guide](https://github.com/AgentSQLX/sqlx-mcp-server/blob/main/docs/oauth.md).
+The account button requires a profile with DSH's MCP manager and connector
+accounts. In a base profile use the token method below.
+
+### Bearer token
 
 Start `sql-mcp serve` separately. In **Access tokens**, create a dedicated
 token limited to the instances you need. Leave **Allow writes** disabled
@@ -68,12 +88,12 @@ dsh --profile web
 
 Use a trusted HTTPS endpoint for a remote server. HTTP is accepted for
 `127.0.0.1`, `localhost` and `[::1]` on the DSH host. In a container these
-addresses refer to the container itself. The bundle stays disabled if
-either variable is missing, the URL is invalid or the route is unsupported.
+addresses refer to the container itself. If the URL is invalid or a token is supplied without an endpoint, the
+plugin skips registration. It never sends a token to a fallback address.
 Use a plain endpoint without user information, token paths, query strings
 or fragments.
 
-The bundle stores only a credential reference. DSH's local credential
+In token mode the bundle stores only a credential reference. DSH's local credential
 provider prefers an existing managed credential named `SQLX_MCP_TOKEN`
 over the launch environment. Check for a stale entry if access differs
 from what you expect. Keep tokens out of source files and prompts.
@@ -97,7 +117,8 @@ node plugins/dsh/test/smoke.mjs
 
 The check creates a temporary DSH home and a loopback SQLite server. It
 installs the bundle and invokes the registered tools on both routes, including
-a denied write and an out-of-scope query. It needs no model API key.
+a denied write and an out-of-scope query. It also tests manual enablement,
+OAuth approval and sign-out in a disposable Web profile. It needs no model API key.
 
 ## Remove
 

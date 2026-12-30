@@ -1,6 +1,7 @@
 {
   "name": "dsh-sqlx-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
+  "main": "./index.mjs",
   "description": "Browse schemas and query SQL databases from DeepSeek Harness through SQL MCP Server.",
   "author": "AgentSQLX",
   "license": "MIT",
@@ -16,7 +17,7 @@
     "mysql", "postgresql", "sqlite", "sql-server", "clickhouse"
   ],
   "icon": "./icon.svg",
-  "files": ["cordis.patch.yml", "icon.svg", "locale/*.json"],
+  "files": ["cordis.patch.yml", "index.mjs", "icon.svg", "locale/*.json"],
   "engines": { "dsh": ">=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-rc.2 <0.5.0-0" },
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
 }

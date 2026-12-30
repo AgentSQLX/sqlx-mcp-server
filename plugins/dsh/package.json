@@ -1,14 +1,22 @@
 {
   "name": "dsh-sqlx-mcp",
-  "version": "0.1.0",
-  "description": "Connect DeepSeek Harness to a SQL MCP Server over Streamable HTTP.",
+  "version": "0.1.1",
+  "description": "Browse schemas and query SQL databases from DeepSeek Harness through SQL MCP Server.",
+  "author": "AgentSQLX",
   "license": "MIT",
+  "homepage": "https://github.com/AgentSQLX/sqlx-mcp-server/tree/main/plugins/dsh#readme",
+  "bugs": "https://github.com/AgentSQLX/sqlx-mcp-server/issues",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/AgentSQLX/sqlx-mcp-server.git",
     "directory": "plugins/dsh"
   },
-  "files": ["cordis.patch.yml"],
-  "engines": { "dsh": ">=0.3.0-rc.4 <0.4.0" },
+  "keywords": [
+    "dsh-plugin", "deepseek-harness", "mcp", "sql", "database",
+    "mysql", "postgresql", "sqlite", "sql-server", "clickhouse"
+  ],
+  "icon": "./icon.svg",
+  "files": ["cordis.patch.yml", "icon.svg", "locale/*.json"],
+  "engines": { "dsh": ">=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-rc.2 <0.5.0-0" },
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
 }

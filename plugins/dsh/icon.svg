@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>AgentSQLX</title>
+  <defs>
+    <linearGradient id="base" x2="0.85" y2="1">
+      <stop stop-color="#112645"/>
+      <stop offset="1" stop-color="#060d22"/>
+    </linearGradient>
+    <linearGradient id="down" x1="0.24" y1="0.05" x2="0.77" y2="1">
+      <stop stop-color="#175B99"/>
+      <stop offset="0.6" stop-color="#398CFC"/>
+      <stop offset="1" stop-color="#796FFF"/>
+    </linearGradient>
+    <linearGradient id="up" x1="0.2" y1="1" x2="0.87" y2="0">
+      <stop stop-color="#08B5EA"/>
+      <stop offset="1" stop-color="#5BFFDD"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#base)"/>
+  <path fill="url(#down)" d="M218 111Q230 86 256 86Q282 86 294 111L446 386Q455 402 436 402H376Q363 402 357 390L232 148Z"/>
+  <path fill="url(#up)" d="M307 134.52Q296 117 280 148L155 390Q149 402 136 402H76Q57 402 66 386L218 111Q230 86 256 86Q282 86 294 111Z"/>
+  <g fill="#60f8da">
+    <ellipse cx="256" cy="310" rx="44" ry="16"/>
+    <path d="M212 333Q256 355 300 333V352C300 372 212 372 212 352Z"/>
+    <path d="M212 371Q256 393 300 371V387C300 407 212 407 212 387Z"/>
+  </g>
+</svg>

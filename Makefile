@@ -17,7 +17,7 @@ test: frontend
 plugins:
 	mkdir -p "$(DIST_DIR)/plugins"
 	npm pack ./plugins/dsh --ignore-scripts --pack-destination "$(DIST_DIR)/plugins"
-	COPYFILE_DISABLE=1 tar -czf "$(DIST_DIR)/plugins/sqlx-mcp-orca.tar.gz" -C plugins orca/LICENSE orca/README.md orca/orca-plugin.json
+	COPYFILE_DISABLE=1 tar -czf "$(DIST_DIR)/plugins/sqlx-mcp-orca.tar.gz" -C plugins orca/LICENSE orca/README.md orca/orca-plugin.json orca/icon.png orca/cover.png
 test-plugins:
 	mkdir -p dist
 	CGO_ENABLED=0 go build -trimpath -o dist/sql-mcp ./cmd/sql-mcp

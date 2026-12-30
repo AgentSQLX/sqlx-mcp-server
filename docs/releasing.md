@@ -21,8 +21,9 @@ From a clean checkout of the commit to release, with Go 1.26+, Node 24, Bash,
   GOTOOLCHAIN=go1.26.12 make release VERSION=v1.1.0
   make plugins
   cd dist
-  cp plugins/dsh-sqlx-mcp-0.1.0.tgz plugins/sqlx-mcp-orca.tar.gz .
-  shasum -a 256 dsh-sqlx-mcp-0.1.0.tgz sqlx-mcp-orca.tar.gz >> SHA256SUMS
+  dsh="dsh-sqlx-mcp-$(node -p "require('../plugins/dsh/package.json').version").tgz"
+  cp "plugins/$dsh" plugins/sqlx-mcp-orca.tar.gz .
+  shasum -a 256 "$dsh" sqlx-mcp-orca.tar.gz >> SHA256SUMS
   shasum -a 256 -c SHA256SUMS
 )
 ```
@@ -56,7 +57,7 @@ make release VERSION=v1.1.0 DIST_DIR=/tmp/trial PLATFORMS="linux/arm64 windows/a
    ```bash
    gh release create v1.1.0 --draft --target "$(git rev-parse HEAD)" --title v1.1.0 \
      --notes-file notes.md dist/sql-mcp-v1.1.0-* \
-     dist/dsh-sqlx-mcp-0.1.0.tgz dist/sqlx-mcp-orca.tar.gz dist/SHA256SUMS
+     "dist/dsh-sqlx-mcp-$(node -p "require('./plugins/dsh/package.json').version").tgz" dist/sqlx-mcp-orca.tar.gz dist/SHA256SUMS
    ```
 
 3. Publish the draft. This creates the tag, and the `Docker` workflow builds the

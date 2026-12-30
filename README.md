@@ -28,10 +28,14 @@ Both plugins connect to an existing HTTP service. Start it with the
 [quick start](#quick-start) below, then install the plugin on the machine
 that runs your agents.
 
-| Plugin | Installation from a checkout | Access |
+Search for **SQLX MCP** by **AgentSQLX**. Orca lists community plugins
+after its directory checks the release. DSH uses the index sources you
+choose. For a direct installation, follow the linked guides.
+
+| Plugin | Where to find it | Access |
 | --- | --- | --- |
-| [DeepSeek Harness](plugins/dsh/README.md) | `dsh plugin --profile web add "$PWD/plugins/dsh"` | Set `SQLX_MCP_URL` and a dedicated `SQLX_MCP_TOKEN` in the host environment. |
-| [Orca](plugins/orca/README.md) | `orca plugin install "$PWD/plugins/orca" --json` | Review the manifest, then sign in to `http://127.0.0.1:8088/mcp` under **Settings → MCP servers**. |
+| [DeepSeek Harness](plugins/dsh/README.md) | Add the [AgentSQLX index](https://raw.githubusercontent.com/AgentSQLX/dsh-index/main/index.json) under **Plugins → Discover**. | Set `SQLX_MCP_URL` and a dedicated `SQLX_MCP_TOKEN` in the host environment. |
+| [Orca](plugins/orca/README.md) | **Settings → Plugins**, or [install the Git release](https://github.com/AgentSQLX/orca-sqlx#install). | Review the manifest, then sign in to `http://127.0.0.1:8088/mcp` under **Settings → MCP servers**. |
 
 Limit each grant to the required instances, leave writes disabled and use a
 read-only database account. The Orca plugin uses a fixed address on the agent
@@ -49,6 +53,7 @@ For Orca, review the access and follow the approval prompt.
 
 ```sh
 # DeepSeek Harness, with pnpm on PATH
+# Use the filename of the version you downloaded.
 dsh plugin --profile web add "$PWD/dsh-sqlx-mcp-0.1.0.tgz"
 
 # Orca, in a directory without an existing orca/ folder

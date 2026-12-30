@@ -33,7 +33,7 @@ for platform in "$@"; do
     exe=sql-mcp
     if [[ $os == windows ]]; then exe+=.exe; fi
     CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-        -ldflags="-s -w -X github.com/longkeyy/sqlx-mcp-server/internal/version.release=$version" \
+        -ldflags="-s -w -X github.com/AgentSQLX/sqlx-mcp-server/internal/version.release=$version" \
         -o "$stage/$exe" ./cmd/sql-mcp
     if [[ $os == windows ]]; then
         archive="$name.zip"

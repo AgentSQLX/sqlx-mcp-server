@@ -3,15 +3,15 @@ package main
 import (
 	"context"
 	"errors"
-	"github.com/longkeyy/sqlx-mcp-server/internal/instances"
-	"github.com/longkeyy/sqlx-mcp-server/internal/routing"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/instances"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/routing"
 	"io"
 	"log"
 
 	mcpserver "github.com/mark3labs/mcp-go/server"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
-	sqlmcp "github.com/longkeyy/sqlx-mcp-server/internal/server"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
+	sqlmcp "github.com/AgentSQLX/sqlx-mcp-server/internal/server"
 )
 
 // runStdio serves the default static database over stdin/stdout.

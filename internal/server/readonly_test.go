@@ -9,7 +9,7 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/lib/pq"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/dsn"
 )
 
 // Each database quotes and comments in its own way. Text that one of them

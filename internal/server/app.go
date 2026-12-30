@@ -9,9 +9,9 @@ import (
 
 	mcpserver "github.com/mark3labs/mcp-go/server"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
-	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
-	"github.com/longkeyy/sqlx-mcp-server/internal/version"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/dsn"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/version"
 )
 
 type AppServer struct {

@@ -23,7 +23,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
 )
 
 // ---------------------------------------------------------------------------

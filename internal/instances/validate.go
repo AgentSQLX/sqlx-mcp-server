@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/dsn"
 )
 
 const (

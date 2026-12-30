@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Published release to build again, such as v1.0.0
+        description: Published release to build again, such as v1.1.0
         required: true
 
 permissions:

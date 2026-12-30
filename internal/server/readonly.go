@@ -24,7 +24,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/dsn"
 )
 
 // dialect is how a database tells code from strings, names and comments.

@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build \
     -trimpath \
-    -ldflags="-s -w -X github.com/longkeyy/sqlx-mcp-server/internal/version.release=${VERSION}" \
+    -ldflags="-s -w -X github.com/AgentSQLX/sqlx-mcp-server/internal/version.release=${VERSION}" \
     -o sql-mcp ./cmd/sql-mcp
 
 FROM alpine:latest

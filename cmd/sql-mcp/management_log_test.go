@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/adminauth"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/adminauth"
 )
 
 func TestLogAdminAccess(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
-	sqlmcp "github.com/longkeyy/sqlx-mcp-server/internal/server"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
+	sqlmcp "github.com/AgentSQLX/sqlx-mcp-server/internal/server"
 )
 
 // instanceEntry owns one live connection pool for one registry snapshot. It is

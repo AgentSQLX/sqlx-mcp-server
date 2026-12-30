@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/adminauth"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/adminauth"
 )
 
 // adminRequest sends one request to handler as a browser on another machine

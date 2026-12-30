@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
 )
 
 // This opt-in test uses only a disposable PostgreSQL fixture on a private

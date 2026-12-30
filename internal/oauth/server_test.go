@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/tokens"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/tokens"
 	"github.com/mark3labs/mcp-go/client/transport"
 )
 

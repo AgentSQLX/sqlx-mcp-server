@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"sync/atomic"
 
-	sqlmcp "github.com/longkeyy/sqlx-mcp-server/internal/server"
+	sqlmcp "github.com/AgentSQLX/sqlx-mcp-server/internal/server"
 	"github.com/mark3labs/mcp-go/mcp"
 )
 

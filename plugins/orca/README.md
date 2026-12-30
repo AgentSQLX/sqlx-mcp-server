@@ -7,7 +7,7 @@ host running your agents. Use Orca 1.4.276 or later with plugin support.
 
 ## Install locally
 
-1. Start the [server](https://github.com/longkeyy/sqlx-mcp-server#quick-start)
+1. Start the [server](https://github.com/AgentSQLX/sqlx-mcp-server#quick-start)
    with `sql-mcp serve --listen 127.0.0.1:8088 --data-dir ./data`.
    Open <http://127.0.0.1:8088/>, set the admin password and add a database.
    Use a read-only database account for read-only work. Leave OAuth enabled.
@@ -33,7 +33,7 @@ host running your agents. Use Orca 1.4.276 or later with plugin support.
 
 `orca mcp list --json` shows the server with plugin key `local.sqlx-mcp` for
 a folder install. If `sqlx` was taken, use the assigned name. For standalone
-DeepSeek Harness, install the [DSH bundle](https://github.com/longkeyy/sqlx-mcp-server/tree/main/plugins/dsh)
+DeepSeek Harness, install the [DSH bundle](https://github.com/AgentSQLX/sqlx-mcp-server/tree/main/plugins/dsh)
 in the desired profile. Avoid registering the same endpoint twice in one agent.
 
 ## Other hosts and ports
@@ -41,7 +41,7 @@ in the desired profile. Avoid registering the same endpoint twice in one agent.
 - The address belongs to the manifest. For another deployment, copy this
   folder, edit only `contributes.mcpServers[0].url` and validate the copy.
   Use an HTTPS address ending in `/mcp` or `/db/INSTANCE_ID/mcp` off loopback.
-  Set [OAUTH_ISSUER](https://github.com/longkeyy/sqlx-mcp-server/blob/main/docs/oauth.md)
+  Set [OAUTH_ISSUER](https://github.com/AgentSQLX/sqlx-mcp-server/blob/main/docs/oauth.md)
   to the origin that both the agent host and the approving browser can reach.
   Match the hostname exactly, including `localhost` versus `127.0.0.1`.
   The fixed-instance endpoint omits `list_instances` and the `instance` argument.

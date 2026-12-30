@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
-	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/dsn"
 	_ "modernc.org/sqlite"
 
 	"github.com/mark3labs/mcp-go/mcp"

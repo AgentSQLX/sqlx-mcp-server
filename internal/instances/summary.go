@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/dsn"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/dsn"
 )
 
 // connectionSummary is what a card says about where an instance connects: the

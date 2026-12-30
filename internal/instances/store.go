@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/longkeyy/sqlx-mcp-server/internal/config"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
 )
 
 // storeParams configures every pooled connection to the management store:

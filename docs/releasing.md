@@ -1,8 +1,14 @@
 # Releasing
 
-A release is a tag `vMAJOR.MINOR.PATCH`, six archives with their checksums on
-GitHub, and a container image in the GitHub Container Registry (GHCR). Nothing is
-pushed to Docker Hub.
+Each release has a `vMAJOR.MINOR.PATCH` tag, six server archives, two plugin
+archives and a shared `SHA256SUMS` on GitHub. The Docker workflow publishes
+the container image to GitHub Container Registry (GHCR).
+
+Starting with `v1.1.0`, publish releases from
+[AgentSQLX/sqlx-mcp-server](https://github.com/AgentSQLX/sqlx-mcp-server)
+and images to `ghcr.io/agentsqlx/sqlx-mcp-server`. Preserve all published Git
+tags and leave the images and tags at `ghcr.io/longkeyy/sqlx-mcp-server`
+unchanged.
 
 ## Archives
 
@@ -10,21 +16,35 @@ From a clean checkout of the commit to release, with Go 1.26+, Node 24, Bash,
 `tar` and `zip`:
 
 ```bash
-GOTOOLCHAIN=go1.26.12 make release VERSION=v1.0.0
-(cd dist && shasum -a 256 -c SHA256SUMS)
+(
+  set -e
+  GOTOOLCHAIN=go1.26.12 make release VERSION=v1.1.0
+  make plugins
+  cd dist
+  cp plugins/dsh-sqlx-mcp-0.1.0.tgz plugins/sqlx-mcp-orca.tar.gz .
+  shasum -a 256 dsh-sqlx-mcp-0.1.0.tgz sqlx-mcp-orca.tar.gz >> SHA256SUMS
+  shasum -a 256 -c SHA256SUMS
+)
 ```
 
 Build with the Go release line that `go.mod` names, as CI and the image do, at its
 latest patch. A newer line can raise the oldest system that the binaries run on:
 Go 1.26 builds for macOS 12 and later, Go 1.27 for macOS 13 and later.
 
-This rebuilds the UI and writes one archive for Linux, macOS (`darwin`) and Windows on
-`amd64` and `arm64`, built without CGO, plus `SHA256SUMS`. Each holds `sql-mcp`
-(`sql-mcp.exe`), `README.md` and `LICENSE`. `VERSION` is what `sql-mcp version` and
-the MCP handshake report; without it the name comes from `git describe`. A subset:
+`make release` rebuilds the UI and produces a server archive for Linux,
+macOS (`darwin`) and Windows on each of `amd64` and `arm64`, built without CGO.
+Each contains `sql-mcp` (`sql-mcp.exe` on Windows), `README.md` and `LICENSE`.
+`VERSION` sets the version reported by `sql-mcp version` and the MCP handshake.
+It defaults to the output of `git describe`.
+
+`make release` replaces `SHA256SUMS`. Always append the plugin checksums
+afterwards. Use the filenames that users download, without the `plugins/`
+prefix. Verify that all eight archives pass.
+
+To build a subset of the server archives for a trial, use a separate directory.
 
 ```bash
-make release VERSION=v1.0.0 DIST_DIR=/tmp/trial PLATFORMS="linux/arm64 windows/amd64"
+make release VERSION=v1.1.0 DIST_DIR=/tmp/trial PLATFORMS="linux/arm64 windows/amd64"
 ```
 
 ## Publishing
@@ -34,12 +54,13 @@ make release VERSION=v1.0.0 DIST_DIR=/tmp/trial PLATFORMS="linux/arm64 windows/a
 2. Create a draft with the archives and `SHA256SUMS`, and check it:
 
    ```bash
-   gh release create v1.0.0 --draft --target <commit> --title v1.0.0 \
-     --notes-file notes.md dist/sql-mcp-v1.0.0-* dist/SHA256SUMS
+   gh release create v1.1.0 --draft --target "$(git rev-parse HEAD)" --title v1.1.0 \
+     --notes-file notes.md dist/sql-mcp-v1.1.0-* \
+     dist/dsh-sqlx-mcp-0.1.0.tgz dist/sqlx-mcp-orca.tar.gz dist/SHA256SUMS
    ```
 
 3. Publish the draft. This creates the tag, and the `Docker` workflow builds the
-   tagged commit and pushes `ghcr.io/longkeyy/sqlx-mcp-server:v1.0.0` for
+   tagged commit and pushes `ghcr.io/agentsqlx/sqlx-mcp-server:v1.1.0` for
    `linux/amd64` and `linux/arm64`.
 
 The workflow uses the token of its own run, so there is no secret to set up. It
@@ -51,7 +72,7 @@ If the workflow fails after a release, fix it on `main` and run it again for tha
 tag: **Actions → Docker → Run workflow**, or
 
 ```bash
-gh workflow run docker.yml -f tag=v1.0.0
+gh workflow run docker.yml -f tag=v1.1.0
 ```
 
 Do not move or reuse a published tag. Release a new patch version instead.
@@ -59,11 +80,11 @@ Do not move or reuse a published tag. Release a new patch version instead.
 ## First image
 
 GitHub makes a new container package private, even in a public repository. Once
-the first image is there, open the package **sqlx-mcp-server** from the profile's
-**Packages** tab, then **Package settings → Change visibility → Public**. There is
-no API for this, and a public package cannot be made private again. Then check
-that anyone can pull it:
+the first image is there, open the package **sqlx-mcp-server** from the
+**AgentSQLX → Packages** tab. Choose **Package settings → Change visibility →
+Public**. A public package cannot be made private again. Check that anyone
+can pull the image with an empty Docker configuration.
 
 ```bash
-DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/longkeyy/sqlx-mcp-server:v1.0.0
+DOCKER_CONFIG="$(mktemp -d)" docker pull ghcr.io/agentsqlx/sqlx-mcp-server:v1.1.0
 ```

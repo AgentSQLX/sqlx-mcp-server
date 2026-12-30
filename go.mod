@@ -1,4 +1,4 @@
-module github.com/longkeyy/sqlx-mcp-server
+module github.com/AgentSQLX/sqlx-mcp-server
 
 go 1.26
 

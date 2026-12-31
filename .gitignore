@@ -29,3 +29,6 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+
+# Local database helpers built by make dsh-helper
+/plugins/dsh/bin/

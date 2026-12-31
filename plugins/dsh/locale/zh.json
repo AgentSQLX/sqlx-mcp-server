@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "SQLX MCP",
-    "description": "在 DeepSeek Harness 中通过 SQL MCP Server 浏览数据库结构并执行 SQL 查询。"
+    "description": "在 DeepSeek Harness 中直连数据库，浏览表结构并执行只读查询。"
   }
 }

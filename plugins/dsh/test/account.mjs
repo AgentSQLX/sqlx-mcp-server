@@ -23,8 +23,7 @@ async function check(ctx) {
     if (!row) continue
     assert.equal(row.display.phase, 'disconnected')
     assert.equal(row.display.connect.operation, 'connect')
-    assert.ok(row.display.detail.en.includes(endpoint ?? 'http://127.0.0.1:8088/mcp'))
-    if (!endpoint) return // Never send the test approval to the default port.
+    assert.ok(row.display.detail.en.includes(endpoint))
     await ctx.connectorAccounts.start(row.key, 'connect')
     break
   }

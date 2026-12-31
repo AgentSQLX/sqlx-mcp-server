@@ -1,7 +1,7 @@
-// Run from a source checkout after "make build". No model account required.
+// Run from a source checkout after "make build dsh-helper". No model account required.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { writeFile } from 'node:fs/promises'
+import { copyFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { withServer } from '../../../scripts/plugin-tests/server.mjs'
 
@@ -35,9 +35,17 @@ await withServer(async ({ cwd, origin, admin }) => {
   assert.ok(!config.includes(token), 'token leaked into composed config')
 
   const patch = join(cwd, 'probe.yml')
-  const forceEnable = '- id: mcp-sqlx\n  disabled: false\n'
-  await writeFile(patch, forceEnable + '- insert:\n    - id: probe\n      inject: [tools]\n      name: ' +
-    JSON.stringify(join(import.meta.dirname, 'probe.mjs')) + '\n')
+  // A probe loaded under plugins/dsh would also own the package's client
+  // module, colliding with the actual installed copy on Web.
+  async function useProbe(file, inject) {
+    const target = join(cwd, file + '.mjs')
+    await copyFile(join(import.meta.dirname, file + '.mjs'), target)
+    await writeFile(patch, JSON.stringify([
+      { id: 'mcp-sqlx', disabled: false },
+      { insert: [{ id: 'sqlx-probe', inject, name: target }] },
+    ]))
+  }
+  await useProbe('probe', ['tools'])
   for (const path of ['/mcp', '/db/reports/mcp']) {
     const result = dsh([...profile, '--patch', patch], { ...auth, SQLX_MCP_URL: origin + path })
     assert.match(result, /SQLX probe passed/)
@@ -59,13 +67,14 @@ await withServer(async ({ cwd, origin, admin }) => {
 
   const web = ['--profile', 'web']
   dsh(['plugin', ...web, 'add', source])
-  await writeFile(patch, forceEnable +
-    '- insert:\n    - id: account-probe\n      inject: [tools, mcpManager, connectorAccounts, webServer]\n      name: ' +
-    JSON.stringify(join(import.meta.dirname, 'account.mjs')) + '\n')
-  for (const extra of [{}, { SQLX_MCP_URL: origin + '/mcp', SQLX_TEST_ADMIN: admin }]) {
-    const result = dsh([...web, '--patch', patch, '--no-open', '--port', '0'], extra)
-    assert.match(result, /SQLX account passed/)
-  }
+  await useProbe('account', ['tools', 'mcpManager', 'connectorAccounts', 'webServer'])
+  const launch = [...web, '--patch', patch, '--no-open', '--port', '0']
+  const result = dsh(launch, { SQLX_MCP_URL: origin + '/mcp', SQLX_TEST_ADMIN: admin })
+  assert.match(result, /SQLX account passed/)
   console.log('DSH manual enable, account authorization, query and sign-out passed')
+  await useProbe('local', ['tools', 'settings', 'credentials', 'mcpManager'])
+  assert.match(dsh(launch), /SQLX local passed/)
+  assert.match(dsh(launch, { SQLX_TEST_RESUME: '1' }), /SQLX local passed/)
+  console.log('DSH direct database connection, query, probe, restart and disconnect passed')
   dsh(['plugin', ...web, 'remove', 'dsh-sqlx-mcp'])
 })

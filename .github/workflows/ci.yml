@@ -89,7 +89,7 @@ jobs:
 
   plugins:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -98,10 +98,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Test DSH and Orca OAuth against temporary SQLite databases
-        run: make test-plugins
       - name: Package both plugins
         run: make plugins
+      - name: Check the installed DSH bundle and Orca OAuth with SQLite
+        run: |
+          bundle=$(node -p "require('./plugins/dsh/package.json').version")
+          SQLX_TEST_PACKAGE="$PWD/dist/plugins/dsh-sqlx-mcp-$bundle.tgz" make test-plugins
 
   web:
     # The main branch ruleset requires a check with this exact name.

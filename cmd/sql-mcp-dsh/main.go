@@ -1,5 +1,5 @@
-// Command sql-mcp-dsh serves one read-only DSH connection over MCP stdio.
-// Only the host's SQLX_DSH_DSN selects the database. Never discover settings
+// Command sql-mcp-dsh serves read-only DSH instances over MCP stdio.
+// Accept only a host-provided DSN, catalog or management request. Never discover settings
 // from the agent's working directory, the management store or CLI arguments.
 package main
 
@@ -34,8 +34,17 @@ func main() {
 	// capture both streams, so allow only fixed diagnostics on stderr.
 	log.SetOutput(io.Discard)
 	_ = mysql.SetLogger(&mysql.NopLogger{})
+	if len(os.Args) == 2 && os.Args[1] == "manage" {
+		manage(os.Stdin, os.Stdout)
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := serve(ctx, os.Getenv("SQLX_DSH_DSN"), os.Stdin, os.Stdout)
+	var err error
+	if raw := os.Getenv("SQLX_DSH_CATALOG"); raw != "" {
+		err = serveCatalog(ctx, raw, os.Stdin, os.Stdout)
+	} else {
+		err = serve(ctx, os.Getenv("SQLX_DSH_DSN"), os.Stdin, os.Stdout)
+	}
 	stop()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -87,6 +96,10 @@ func serve(ctx context.Context, raw string, in io.Reader, out io.Writer) error {
 
 	s := apps[db.ID].MCPServer()
 	s.DeleteTools("execute")
+	return listen(ctx, s, in, out)
+}
+
+func listen(ctx context.Context, s *mcpserver.MCPServer, in io.Reader, out io.Writer) error {
 	s.Use(safeErrors)
 	transport := mcpserver.NewStdioServer(s)
 	transport.SetErrorLogger(log.New(io.Discard, "", 0))
@@ -100,8 +113,8 @@ func serve(ctx context.Context, raw string, in io.Reader, out io.Writer) error {
 func safeErrors(next mcpserver.ToolHandlerFunc) mcpserver.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		result, err := next(ctx, req)
-		if err != nil {
-			return mcp.NewToolResultError("Database request failed. Check the read-only query, schema and permissions."), nil
+		if err != nil || result == nil || result.IsError {
+			return mcp.NewToolResultError("Database request failed. Check the instance ID, read-only query, schema and permissions."), nil
 		}
 		return result, nil
 	}

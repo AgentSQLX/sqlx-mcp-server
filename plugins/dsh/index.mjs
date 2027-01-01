@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { databaseManagement } from './instances.mjs'
 import z from '@deepseek-ai/schemastery'
 
 export const name = 'sqlx-mcp'
@@ -8,7 +9,7 @@ export const inject = ['tools', 'credentials']
 // store only a random credential reference, never a DSN or a database password.
 const remote = process.env.SQLX_MCP_URL !== undefined || !!process.env.SQLX_MCP_TOKEN?.trim()
 export const Config = z.object(remote ? {} : {
-  connection: z.string().pattern(/^SQLX_DSH_(POSTGRES|MYSQL|SQLITE|SQLSERVER|CLICKHOUSE|DSN)_[0-9a-f]{32}$/).volatile(),
+  connection: z.string().pattern(/^SQLX_DSH_(CATALOG|POSTGRES|MYSQL|SQLITE|SQLSERVER|CLICKHOUSE|DSN)_[0-9a-f]{32}$/).volatile(),
 })
 
 function localDatabase(ctx, config) {
@@ -17,6 +18,9 @@ function localDatabase(ctx, config) {
   if (!os || !arch) throw new Error('Unsupported SQLX database host platform')
   const suffix = os === 'windows' ? '.exe' : ''
   const command = fileURLToPath(new URL(`./bin/sql-mcp-dsh-${os}-${arch}${suffix}`, import.meta.url))
+  ctx.inject(['connection', 'settings'], scope => {
+    scope.effect(() => databaseManagement(scope, command))
+  })
   ctx.inject(['settings'], scope => {
     scope.effect(() => scope.settings.configure({ auto: false }, ctx.fiber))
   })
@@ -29,7 +33,10 @@ function localDatabase(ctx, config) {
       if (!ref) return
       remove = scope.mcpManager.register('sqlx', {
         transport: 'stdio', command,
-        env: { SQLX_DSH_DSN: '${credential:' + ref + '}' },
+        env: {
+          SQLX_DSH_CATALOG: ref.startsWith('SQLX_DSH_CATALOG_') ? '${credential:' + ref + '}' : '',
+          SQLX_DSH_DSN: ref.startsWith('SQLX_DSH_CATALOG_') ? '' : '${credential:' + ref + '}',
+        },
         startupTimeoutMs: 15000, reconnect: { enabled: false },
       })
     }

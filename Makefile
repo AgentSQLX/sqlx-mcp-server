@@ -2,7 +2,7 @@ PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 win
 # Names the archives and the binaries; without tags, the commit.
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 DIST_DIR ?= dist
-.PHONY: all build frontend release test plugins dsh-helper test-plugins tidy clean help
+.PHONY: all build frontend release test plugins dsh-client dsh-helper test-plugins tidy clean help
 all: build
 frontend:
 	cd web && npm ci --no-audit --no-fund && npm run build
@@ -14,14 +14,16 @@ release: frontend
 test: frontend
 	cd web && npm test
 	go test ./...
-dsh-helper:
+dsh-client:
+	node scripts/dsh-client.mjs
+dsh-helper: dsh-client
 	bash scripts/dsh-helper.sh plugins/dsh/bin "$$(go env GOHOSTOS)/$$(go env GOHOSTARCH)"
-plugins:
+plugins: dsh-client
 	mkdir -p "$(DIST_DIR)/plugins"
 	@set -e; stage=$$(mktemp -d "$(DIST_DIR)/.dsh.XXXXXX"); \
 		trap 'rm -r "$$stage"' EXIT; \
 		cp -R plugins/dsh/package.json plugins/dsh/README.md plugins/dsh/LICENSE \
-			plugins/dsh/client.js plugins/dsh/index.mjs plugins/dsh/icon.svg \
+			plugins/dsh/client.js plugins/dsh/index.mjs plugins/dsh/instances.mjs plugins/dsh/icon.svg \
 			plugins/dsh/locale plugins/dsh/cordis.patch.yml "$$stage/"; \
 		bash scripts/dsh-helper.sh "$$stage/bin" $(PLATFORMS); \
 		npm pack "$$(cd "$$stage" && pwd)" --ignore-scripts --pack-destination "$(DIST_DIR)/plugins"

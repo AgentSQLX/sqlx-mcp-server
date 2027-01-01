@@ -395,7 +395,7 @@ func newInstanceView(rec record) instanceView {
 		UpdatedAt:    formatUnix(rec.UpdatedAt),
 	}
 	if parseErr == nil {
-		s := summarizeDSN(cfg, rec.DSN)
+		s := SummarizeDSN(cfg, rec.DSN)
 		view.Host, view.Port, view.Database, view.User = s.Host, s.Port, s.Database, s.User
 	}
 	if rec.StatusError != "" {

@@ -76,5 +76,8 @@ await withServer(async ({ cwd, origin, admin }) => {
   assert.match(dsh(launch), /SQLX local passed/)
   assert.match(dsh(launch, { SQLX_TEST_RESUME: '1' }), /SQLX local passed/)
   console.log('DSH direct database connection, query, probe, restart and disconnect passed')
+  await useProbe('catalog', ['tools', 'settings', 'credentials', 'mcpManager'])
+  assert.match(dsh(launch), /SQLX catalog passed/)
+  console.log('DSH multi-instance CRUD, metadata, credentials and default routing passed')
   dsh(['plugin', ...web, 'remove', 'dsh-sqlx-mcp'])
 })

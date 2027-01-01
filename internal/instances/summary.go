@@ -17,11 +17,11 @@ type connectionSummary struct {
 	Host, Port, Database, User string
 }
 
-// summarizeDSN reads the summary of raw, a DSN that dsn.Parse accepted as cfg.
+// SummarizeDSN reads the summary of raw, a DSN that dsn.Parse accepted as cfg.
 // A part that the DSN does not say is filled in only when the connection is
 // certain to use it; otherwise it is left empty. The connection itself is not
 // changed by any of this.
-func summarizeDSN(cfg *dsn.Config, raw string) connectionSummary {
+func SummarizeDSN(cfg *dsn.Config, raw string) connectionSummary {
 	s := connectionSummary{Host: cfg.Host, Port: cfg.Port, Database: cfg.Database}
 	if cfg.Driver == dsn.DriverSQLite {
 		return s

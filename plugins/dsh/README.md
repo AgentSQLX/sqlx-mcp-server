@@ -1,35 +1,38 @@
 # SQLX MCP for DeepSeek Harness
 
-In Desktop or Web, configure one SQL database directly from the plugin page.
+In Desktop or Web, manage multiple SQL databases directly from the plugin page.
 DSH starts a bundled Go helper over stdio. No separate HTTP service, SQLX
 login or MCP token is needed. Use a database account with read-only access.
 
 ## Connect a database
 
-1. Install the packaged **SQLX MCP** bundle (version 0.2.0 or later) on the
+1. Install the packaged **SQLX MCP** bundle (version 0.3.0 or later) on the
    DSH host and enable it. Open **Plugins → SQLX MCP → Settings**.
-2. Choose PostgreSQL, MySQL, SQLite, SQL Server or ClickHouse. Enter the
-   database name, host, port and database credentials as applicable. Choose
-   **Connection string (DSN)** for a [supported database URL](https://github.com/AgentSQLX/sqlx-mcp-server#configuration)
-   with driver options such as TLS. For SQLite, use an absolute file path on
-   the DSH host. Existing files open read-only. Use `:memory:` to try a
-   temporary database without a file.
-3. Choose **Save and connect**. Once connected, select **Test connection**
-   or ask the agent to run `SELECT 42 AS answer`. A test opens a separate
-   connection and checks which tools the server advertises.
+2. Select **Add instance**. Give it a name and notes, or leave the name
+   blank to generate one. Choose a database type and enter the connection
+   fields, or paste a connection string to populate them. Expand **Advanced
+   parameters** for driver options such as TLS. SQLite defaults to memory.
+   File mode opens an existing absolute path on the DSH host read-only.
+3. **Test connection** runs a short database check without saving. **Save**
+   stores the instance independently of the test. The first becomes the default.
+4. Use the star to change the default. The other controls test a connection,
+   browse tables and columns, edit the instance or delete it. Removing an
+   instance leaves its database intact. Removing the default selects the
+   first remaining instance.
 
-The local tools are `mcp__sqlx__list_objects`, `mcp__sqlx__describe_object`
-and `mcp__sqlx__query`. The local helper omits `execute`. Use database
-permissions to restrict accessible data and prevent writes.
+The local helper provides `list_instances`, `list_objects`, `describe_object`
+and `query`, all prefixed with `mcp__sqlx__`. Omit `instance` to use the
+default, or pass an ID from `list_instances`. A misspelled ID fails.
+The local helper omits `execute`. Use database permissions to restrict access.
 
-**Storage and scope.** The connection belongs to the DSH profile and is
-available to its agents, including after a restart. The complete connection
-string goes into DSH's credential store. The profile patch contains a random
-reference. Protect the DSH home directory, including its credentials file.
-The form never reads a saved password back. **Replace connection** requires
-fresh details and replaces the saved credential when you save. **Disconnect**
-removes the reference and credential. Disconnect before uninstalling if you
-want to clear them.
+**Storage and scope.** Instances are available to agents in this DSH profile.
+Names and notes appear in tool results. Keep secrets out of them. The profile
+patch holds a random reference to the catalog in DSH's credential store.
+Protect the host's DSH home directory, including its credentials file. A
+single connection from 0.2.0 appears as SQLX and migrates on the first edit.
+Leave the password blank to retain saved credentials for the same target.
+Re-enter credentials when changing hosts, users, drivers or connection
+options. Delete all instances before uninstalling to clear their credential.
 
 ## Install
 
@@ -38,7 +41,7 @@ with pnpm on PATH. For Desktop, use the app's plugin manager or quit the
 app and use the CLI shipped with Desktop and `--profile desktop`.
 
 ```sh
-dsh plugin --profile web add "$PWD/dsh-sqlx-mcp-0.2.0.tgz"
+dsh plugin --profile web add "$PWD/dsh-sqlx-mcp-0.3.0.tgz"
 ```
 
 The default archive includes Linux, macOS and Windows helpers for amd64

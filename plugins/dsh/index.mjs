@@ -1,7 +1,49 @@
+import { fileURLToPath } from 'node:url'
+import { databaseManagement } from './instances.mjs'
+import z from '@deepseek-ai/schemastery'
+
 export const name = 'sqlx-mcp'
 export const inject = ['tools', 'credentials']
 
-const local = 'http://127.0.0.1:8088/mcp'
+// Explicit remote settings retain the original gateway mode. Local profiles
+// store only a random credential reference, never a DSN or a database password.
+const remote = process.env.SQLX_MCP_URL !== undefined || !!process.env.SQLX_MCP_TOKEN?.trim()
+export const Config = z.object(remote ? {} : {
+  connection: z.string().pattern(/^SQLX_DSH_(CATALOG|POSTGRES|MYSQL|SQLITE|SQLSERVER|CLICKHOUSE|DSN)_[0-9a-f]{32}$/).volatile(),
+})
+
+function localDatabase(ctx, config) {
+  const os = { darwin: 'darwin', linux: 'linux', win32: 'windows' }[process.platform]
+  const arch = { arm64: 'arm64', x64: 'amd64' }[process.arch]
+  if (!os || !arch) throw new Error('Unsupported SQLX database host platform')
+  const suffix = os === 'windows' ? '.exe' : ''
+  const command = fileURLToPath(new URL(`./bin/sql-mcp-dsh-${os}-${arch}${suffix}`, import.meta.url))
+  ctx.inject(['connection', 'settings'], scope => {
+    scope.effect(() => databaseManagement(scope, command))
+  })
+  ctx.inject(['settings'], scope => {
+    scope.effect(() => scope.settings.configure({ auto: false }, ctx.fiber))
+  })
+  ctx.inject(['mcpManager'], scope => {
+    let remove
+    function sync() {
+      remove?.()
+      remove = undefined
+      const ref = config.connection.get()
+      if (!ref) return
+      remove = scope.mcpManager.register('sqlx', {
+        transport: 'stdio', command,
+        env: {
+          SQLX_DSH_CATALOG: ref.startsWith('SQLX_DSH_CATALOG_') ? '${credential:' + ref + '}' : '',
+          SQLX_DSH_DSN: ref.startsWith('SQLX_DSH_CATALOG_') ? '' : '${credential:' + ref + '}',
+        },
+        startupTimeoutMs: 15000, reconnect: { enabled: false },
+      })
+    }
+    scope.effect(() => ctx.on('loader/volatile-update', sync))
+    sync()
+  })
+}
 
 function validEndpoint(raw) {
   if (!URL.canParse(raw) || !/^https?:\/\/[^\s\\/?#@$]+\/(db\/[a-z0-9][a-z0-9_-]*\/)?mcp$/.test(raw)) return false
@@ -11,7 +53,8 @@ function validEndpoint(raw) {
 
 // DSH's manual Enable switch overrides a row's disabled expression. Validate
 // here, before constructing a client or resolving any credentials.
-export async function apply(ctx) {
+export async function apply(ctx, config) {
+  if (!remote) return localDatabase(ctx, config)
   const url = process.env.SQLX_MCP_URL
   const token = process.env.SQLX_MCP_TOKEN?.trim()
   if (url !== undefined && !validEndpoint(url)) {
@@ -19,7 +62,7 @@ export async function apply(ctx) {
     return
   }
   if (token && !url) {
-    ctx.logger.warn('Set SQLX_MCP_URL for token access, or unset SQLX_MCP_TOKEN for local OAuth.')
+    ctx.logger.warn('Set SQLX_MCP_URL for token access, or unset SQLX_MCP_TOKEN for local database access.')
     return
   }
   if (token) {
@@ -31,15 +74,15 @@ export async function apply(ctx) {
     })
     return
   }
-  // Desktop and Web supply both services. The account remains disconnected
+  // Explicit URL without a token selects OAuth. The account remains disconnected
   // until the user explicitly requests authorization from the Plugins page.
   ctx.inject(['mcpManager', 'mcpAccounts'], scope => {
     scope.mcpManager.register('sqlx', {
-      transport: 'streamable-http', url: url ?? local,
+      transport: 'streamable-http', url,
       oauth: { credentialKey: 'mcp-client/sqlx', scope: 'mcp:read offline_access' },
     })
     scope.effect(() => scope.mcpAccounts.register({
-      server: 'sqlx', packageName: 'dsh-sqlx-mcp', copy: accountCopy(url ?? local),
+      server: 'sqlx', packageName: 'dsh-sqlx-mcp', copy: accountCopy(url),
     }))
   })
 }

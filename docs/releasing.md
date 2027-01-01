@@ -48,6 +48,15 @@ To build a subset of the server archives for a trial, use a separate directory.
 make release VERSION=v1.1.0 DIST_DIR=/tmp/trial PLATFORMS="linux/arm64 windows/amd64"
 ```
 
+## DSH plugin builds
+
+`make plugins` compiles the private stdio helper for each target in
+`PLATFORMS` and stages the npm bundle in a clean directory. For publication,
+use the full default platform list and publish the resulting tarball.
+A raw Git subdirectory or `npm publish` in `plugins/dsh` lacks the release
+helpers. For the DSH Discover index, use the published npm version as the
+install source. Keep the previous Git versions for existing clients.
+
 ## Publishing
 
 1. Wait for CI on the merge commit in `main`, and build the archives from exactly

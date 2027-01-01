@@ -204,6 +204,7 @@ type instanceDescriptor struct {
 	CompatibleWith string `json:"compatible_with,omitempty"`
 	Memo           string `json:"memo,omitempty"`
 	Status         string `json:"status"`
+	ReadOnly       *bool  `json:"read_only,omitempty"`
 }
 
 type listInstancesResponse struct {
@@ -216,6 +217,10 @@ type listInstancesResponse struct {
 // each database during discovery would slow the call down and turn one broken
 // instance into a failed listing.
 func (r *Router) listInstancesHandler(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return r.listInstances(ctx, nil)
+}
+
+func (r *Router) listInstances(ctx context.Context, writable map[string]bool) (*mcp.CallToolResult, error) {
 	if err := r.authorizeTool(ctx, "", toolListInstances); err != nil {
 		return toolError("%v", err), nil
 	}
@@ -235,6 +240,10 @@ func (r *Router) listInstancesHandler(ctx context.Context, _ mcp.CallToolRequest
 			continue
 		}
 		descriptor := instanceDescriptor{ID: cfg.ID, Name: cfg.Name, Memo: cfg.Memo, Status: "available"}
+		if writable != nil {
+			readOnly := !writable[cfg.ID]
+			descriptor.ReadOnly = &readOnly
+		}
 		if parsed, parseErr := dsn.Parse(cfg.DSN); parseErr == nil {
 			descriptor.Dialect = parsed.Driver.DisplayName()
 			descriptor.CompatibleWith = parsed.Driver.CompatibleWith()

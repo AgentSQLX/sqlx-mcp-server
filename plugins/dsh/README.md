@@ -1,130 +1,106 @@
 # SQLX MCP for DeepSeek Harness
 
-Connect DeepSeek Harness (DSH) to a running [SQL MCP Server](https://github.com/AgentSQLX/sqlx-mcp-server#quick-start)
-to browse schemas and query databases. On Desktop and Web, the plugin page
-can authorize access using OAuth. A dedicated Bearer token also works for
-headless profiles. Both use Streamable HTTP.
+In Desktop or Web, manage multiple SQL databases directly from the plugin page.
+DSH starts a bundled Go helper over stdio. No separate HTTP service, SQLX
+login or MCP token is needed. Use a database account with only the privileges you need.
 
-Install DSH and put `pnpm` on PATH for profile management. Tested with DSH
-`0.3.0-rc.4` and `0.4.0-rc.2`, pnpm `10.34.10` and Node.js 24.
+## Connect a database
+
+1. Install the packaged **SQLX MCP** bundle (version 0.4.0 or later) on the
+   DSH host and enable it. Open **Plugins → SQLX MCP → Settings**.
+2. Select **Add instance**. Give it a name and notes, or leave the name
+   blank to generate one. Choose a database type and enter the connection
+   fields, or paste a connection string to populate them. Expand **Advanced
+   parameters** for driver options such as TLS. SQLite defaults to memory.
+   File mode requires an existing file at an absolute path on the DSH host.
+3. Leave **Read only** unchecked to allow writes through MCP, or select it
+   to block `execute` for this instance. You can change this later with **Edit**.
+4. **Test connection** runs a short database check without saving. **Save**
+   stores the instance independently of the test. The first becomes the default.
+5. Use the star to change the default. The other controls test a connection,
+   browse tables and columns, edit the instance or delete it. Removing an
+   instance leaves its database intact. Removing the default selects the
+   first remaining instance.
+
+## Access per instance
+
+New instances allow `execute` by default. This exposes the tool to agents
+in this profile. The database still enforces its own permissions. **MCP
+read/write** describes the plugin setting, not a test of the account's grants.
+A connection test reads data only. Existing 0.2 and 0.3 connections keep
+their previous read-only setting until explicitly changed.
+
+- `query` keeps its read checks. Use `execute` for writes. For strict read-only
+  access, also restrict the database account itself.
+- When all instances are read-only, the helper omits `execute`. For a mixed
+  catalog it checks the selected instance on every call, including the default.
+  SQLite files open in `ro` or `rw` mode accordingly. Neither creates a file.
+- `list_instances` reports each ID and its MCP `read_only` flag. Omit `instance`
+  to use the default or pass an ID to `query`, `execute`, `list_objects` or
+  `describe_object`. A misspelled ID fails. Tool names start with `mcp__sqlx__`.
+
+**Storage and scope.** Instances are available to agents in this DSH profile.
+Names and notes appear in tool results. Keep secrets out of them. The profile
+patch holds a random reference to the catalog in DSH's credential store.
+Protect the host's DSH home directory, including its credentials file. A
+single connection from 0.2.0 appears as SQLX and migrates on the first edit.
+Leave the password blank to retain saved credentials for the same target.
+Re-enter credentials when changing hosts, users, drivers or connection
+options. Delete all instances before uninstalling to clear their credential.
 
 ## Install
 
-Choose one method for the profile you use. The examples use the Web profile.
-
-### From a checkout
-
-Run this command at the repository root. DSH links the bundle directory, so
-keep the checkout in place.
+For the Web profile, install the release archive from a permanent location
+with pnpm on PATH. For Desktop, use the app's plugin manager or quit the
+app and use the CLI shipped with Desktop and `--profile desktop`.
 
 ```sh
+dsh plugin --profile web add "$PWD/dsh-sqlx-mcp-0.4.0.tgz"
+```
+
+The default archive includes Linux, macOS and Windows helpers for amd64
+and arm64. A Git checkout alone lacks the compiled helper. For development,
+run these commands at the root of the SQL MCP Server repository and keep
+the checkout in place.
+
+```sh
+make dsh-helper
 dsh plugin --profile web add "$PWD/plugins/dsh"
 ```
 
-### From Discover or npm
+For Discover, add the following source under **Plugins → Discover** with
+**Custom plugin indexes** enabled. Check the version and install source
+before installing. Older 0.1.x releases only connect to a running HTTP server.
 
-On Desktop use Discover in the app. If upgrading from 0.1.1, update the
-bundle to 0.1.2 or later, then enable it again.
-
-1. In **Plugins → Experimental plugins**, enable **Custom plugin indexes**.
-2. Open **Discover → Add index source** and paste the AgentSQLX index URL.
-
-   ```text
-   https://raw.githubusercontent.com/AgentSQLX/dsh-index/main/index.json
-   ```
-
-3. Find **SQLX MCP** by **AgentSQLX**. Select **Install**, check the source
-   and version for `dsh-sqlx-mcp`, then confirm.
-
-To install in the Web profile from npm, run this command instead.
-
-```sh
-dsh plugin --profile web add dsh-sqlx-mcp@0.1.2
+```text
+https://raw.githubusercontent.com/AgentSQLX/dsh-index/main/index.json
 ```
 
-## Connect
+## Existing server connections
 
-### Desktop and Web with OAuth
+To keep the previous OAuth workflow, set `SQLX_MCP_URL` explicitly, even
+for `http://127.0.0.1:8088/mcp`, before starting Desktop or Web. Choose
+**Connect SQLX MCP** and approve the required instances in the browser.
+For token access, set both `SQLX_MCP_URL` and `SQLX_MCP_TOKEN` in the host
+environment. This also works in a headless base profile. Use a limited
+token with writes disabled. The DSH credential provider can override the
+token with a managed credential of the same name.
 
-1. Start `sql-mcp serve` separately. Open <http://127.0.0.1:8088/> to set
-   the admin password and add a database. Use a read-only database account.
-2. With both environment variables unset, enable **SQLX MCP** under **Plugins**.
-   Select **Connect SQLX MCP** on its page. DSH waits for your approval
-   before connecting to `http://127.0.0.1:8088/mcp`.
-3. In the browser on the DSH host, approve only the databases you need.
-   Return to DSH to check the connection. The plugin requests read access
-   and offline renewal. You can sign out on the same plugin page. Revoke
-   the grant in SQL MCP Server to end access on the server as well.
+Use an HTTPS URL ending in `/mcp` or `/db/INSTANCE_ID/mcp`. HTTP is allowed
+only for loopback. Keep credentials, query strings and fragments out of
+the URL. A token alone never selects a host. Environment configuration
+takes precedence over the direct connection. Unset both variables and
+restart DSH to return to the local database form.
 
-For another endpoint, set only `SQLX_MCP_URL` and restart DSH. The address
-must be reachable by DSH and the approving browser. See the server's
-[OAuth guide](https://github.com/AgentSQLX/sqlx-mcp-server/blob/main/docs/oauth.md).
-The account button requires a profile with DSH's MCP manager and connector
-accounts. In a base profile use the token method below.
+## Verify or remove
 
-### Bearer token
-
-Start `sql-mcp serve` separately. In **Access tokens**, create a dedicated
-token limited to the instances you need. Leave **Allow writes** disabled
-and use a read-only database account for read-only access. Disabling
-`execute` blocks that tool only. Keep the admin password and database
-connection strings on the server.
-
-Run `dsh --profile web --dump-config` and look for `id: mcp-sqlx`. This
-confirms configuration only. Avoid registering a second MCP server called
-`sqlx` in the same profile.
-
-Set both variables in the DSH host environment and restart the profile.
-In Bash or Zsh, enter the token at the hidden prompt.
-
-```sh
-export SQLX_MCP_URL=http://127.0.0.1:8088/mcp
-printf 'SQL MCP token: '
-IFS= read -rs SQLX_MCP_TOKEN
-printf '\n'
-export SQLX_MCP_TOKEN
-dsh --profile web
-```
-
-Use a trusted HTTPS endpoint for a remote server. HTTP is accepted for
-`127.0.0.1`, `localhost` and `[::1]` on the DSH host. In a container these
-addresses refer to the container itself. If the URL is invalid or a token is supplied without an endpoint, the
-plugin skips registration. It never sends a token to a fallback address.
-Use a plain endpoint without user information, token paths, query strings
-or fragments.
-
-In token mode the bundle stores only a credential reference. DSH's local credential
-provider prefers an existing managed credential named `SQLX_MCP_TOKEN`
-over the launch environment. Check for a stale entry if access differs
-from what you expect. Keep tokens out of source files and prompts.
-
-## Verify
-
-For `/mcp`, ask DSH to call `mcp__sqlx__list_instances`, then run
-`SELECT 42 AS answer` using `mcp__sqlx__query` on an authorized instance.
-For `/db/reports/mcp`, omit the `instance` argument and call the query tool
-directly. Both routes also expose `list_objects`, `describe_object` and
-`execute` under the same prefix. The server enforces token permissions on
-each call, even when a tool is visible.
-
-For an automated check from the repository root, put `node` (24), `dsh`
-and `pnpm` (tested with 10.34.10) on PATH and run the following on macOS or Linux.
-
-```sh
-make build
-node plugins/dsh/test/smoke.mjs
-```
-
-The check creates a temporary DSH home and a loopback SQLite server. It
-installs the bundle and invokes the registered tools on both routes, including
-a denied write and an out-of-scope query. It also tests manual enablement,
-OAuth approval and sign-out in a disposable Web profile. It needs no model API key.
-
-## Remove
+`make test-plugins` runs isolated SQLite, OAuth and token checks without
+a model API key. To test a specific archive set `SQLX_TEST_PACKAGE` to its
+absolute path. Tested with Node 24, pnpm 10.34.10 and DSH 0.3.0-rc.4 and
+0.4.0-rc.2.
 
 ```sh
 dsh plugin --profile web remove dsh-sqlx-mcp
-unset SQLX_MCP_URL SQLX_MCP_TOKEN
 ```
 
-Revoke the dedicated token under **Access tokens** when retiring this connection.
+Revoke any remote tokens or grants separately in SQL MCP Server.

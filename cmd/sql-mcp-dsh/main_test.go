@@ -25,7 +25,7 @@ func TestConnection(t *testing.T) {
 		}
 	}
 	for _, raw := range []string{"sqlite://:memory:", "mysql://localhost/db", "postgres://localhost/app", "clickhouse://localhost/default", "sqlserver://localhost?database=db"} {
-		if got, err := connection(raw); err != nil || got != raw {
+		if got, err := connection(raw, true); err != nil || got != raw {
 			t.Errorf("connection(%q) = %q, %v", raw, got, err)
 		}
 	}
@@ -47,7 +47,7 @@ func TestSQLiteFile(t *testing.T) {
 	if err := serve(t.Context(), raw, strings.NewReader(""), io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	ro, err := connection(raw)
+	ro, err := connection(raw, true)
 	if err != nil {
 		t.Fatal(err)
 	}

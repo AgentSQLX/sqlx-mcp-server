@@ -36,18 +36,27 @@ var validID = regexp.MustCompile(`^db-[a-f0-9]{12}$`)
 func serveCatalog(ctx context.Context, raw string, in io.Reader, out io.Writer) error {
 	var data struct {
 		Default   string
-		Instances []struct{ ID, Name, Memo, DSN string }
+		Instances []struct {
+			ID, Name, Memo, DSN string
+			ReadOnly            *bool `json:"readOnly"`
+		}
 	}
 	invalid := errors.New("invalid DSH database configuration")
 	if json.Unmarshal([]byte(raw), &data) != nil {
 		return invalid
 	}
 	c := catalog{}
+	writable := make(map[string]bool)
 	for _, row := range data.Instances {
 		if !validID.MatchString(row.ID) || c[row.ID].ID != "" {
 			return invalid
 		}
-		conn, err := connection(row.DSN)
+		// Older plugin versions did not store a flag and never enabled writes.
+		readOnly := row.ReadOnly == nil || *row.ReadOnly
+		if !readOnly {
+			writable[row.ID] = true
+		}
+		conn, err := connection(row.DSN, readOnly)
 		if err != nil {
 			return invalid
 		}
@@ -61,5 +70,5 @@ func serveCatalog(ctx context.Context, raw string, in io.Reader, out io.Writer) 
 		return invalid
 	}
 	defer router.Close()
-	return listen(ctx, router.ReadOnlyStdio(data.Default), in, out)
+	return listen(ctx, router.DSHStdio(data.Default, writable), in, out)
 }

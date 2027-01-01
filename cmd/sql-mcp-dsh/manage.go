@@ -19,6 +19,7 @@ import (
 
 type managementRequest struct {
 	Action    string         `json:"action"`
+	ReadOnly  bool           `json:"readOnly"`
 	DSN       string         `json:"dsn"`
 	Previous  string         `json:"previous"`
 	Arguments map[string]any `json:"arguments"`
@@ -116,7 +117,9 @@ func (req managementRequest) run(ctx context.Context) managementReply {
 			return invalid
 		}
 	}
-	conn, err := connection(raw)
+	// Metadata never needs a writable SQLite handle. A connection test checks
+	// the selected mode without issuing any write statements.
+	conn, err := connection(raw, req.Action != "test" || req.ReadOnly)
 	if err != nil {
 		return invalid
 	}

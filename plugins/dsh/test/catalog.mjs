@@ -51,7 +51,7 @@ async function check(ctx) {
       await delay(50, undefined, { signal })
     }
     const result = await ctx.tools.get('mcp__sqlx__' + name).execute(args, { signal })
-    return JSON.parse(result.content[0].text)
+    return name === 'execute' ? result.content[0].text : JSON.parse(result.content[0].text)
   }
   const results = async instance => (await tool('query', {
     sql: 'SELECT value FROM sample', ...(instance && { instance }),
@@ -64,13 +64,28 @@ async function check(ctx) {
   await ctx.settings.update('mcp-sqlx', { connection: legacy }, settings().revision)
   const original = await call('list')
   assert.equal(original.instances.length, 1)
+  assert.equal(original.instances[0].readOnly, true)
   assert.equal(original.instances[0].id, original.default)
   await call('save', { id: original.default, name: 'migrated', memo: 'legacy' })
-  assert.equal((await call('list')).instances[0].name, 'migrated')
+  const migrated = (await call('list')).instances[0]
+  assert.equal(migrated.name, 'migrated')
+  assert.equal(migrated.readOnly, true)
   assert.equal((await ctx.credentials.describe(legacy)).configured, false)
   assert.equal((await call('edit', { id: original.default })).dsn, 'sqlite://:memory:')
   await call('delete', { id: original.default })
   assert.equal((await call('list')).instances.length, 0)
+  // A catalog from 0.3 has no readOnly field. Editing only its name must
+  // not silently enable writes.
+  const previous = 'SQLX_DSH_CATALOG_' + 'b'.repeat(32)
+  await ctx.credentials.set(previous, JSON.stringify({
+    default: original.default, instances: [{ id: original.default, name: 'old', memo: '', dsn: 'sqlite://:memory:' }],
+  }))
+  await ctx.settings.update('mcp-sqlx', { connection: previous }, settings().revision)
+  assert.equal((await call('list')).instances[0].readOnly, true)
+  await call('save', { id: original.default, name: 'renamed', memo: '' })
+  assert.equal((await call('list')).instances[0].readOnly, true)
+  await call('delete', { id: original.default })
+  await call('list')
   const stale = revision
   for (const name of ['first', 'second']) {
     const file = join(profile, name + '.db')
@@ -80,7 +95,9 @@ async function check(ctx) {
     db.close()
     const dsn = 'sqlite://' + file
     await call('test', { dsn })
-    await call('save', { name, memo: name, dsn })
+    await call('save', { name, memo: name, dsn, readOnly: 'false' }, 400)
+    // Omission for a new instance means read/write.
+    await call('save', { name, memo: name, dsn, ...(name === 'second' && { readOnly: true }) })
     await call('list')
   }
   const data = await call('list')
@@ -89,12 +106,42 @@ async function check(ctx) {
   assert.deepEqual(await results(), [['first']])
   assert.deepEqual(await results(second.id), [['second']])
   await assert.rejects(results('invalid'))
-  assert.equal((await tool('list_instances')).instances.length, 2)
-  assert.ok(!ctx.tools.getAll().some(t => t.name === 'mcp__sqlx__execute'))
+  assert.equal(first.readOnly, false)
+  assert.equal(second.readOnly, true)
+  assert.equal((await call('edit', { id: second.id })).readOnly, true)
+  const permissions = async () => {
+    const listing = (await tool('list_instances')).instances
+    return Object.fromEntries(listing.map(row => [row.id, row.read_only]))
+  }
+  const exposed = () => ctx.tools.getAll().some(t => t.name === 'mcp__sqlx__execute')
+  const write = (instance, value) => tool('execute', {
+    sql: "UPDATE sample SET value = '" + value + "'", ...(instance && { instance }),
+  })
+  assert.deepEqual(await permissions(), { [first.id]: false, [second.id]: true })
+  assert.ok(exposed())
+  await write(undefined, 'changed')
+  assert.deepEqual(await results(), [['changed']])
+  await assert.rejects(write(second.id, 'denied'), /read-only/)
+  await assert.rejects(tool('query', { sql: "UPDATE sample SET value = 'denied'" }))
   await call('default', { id: second.id, revision: stale }, 400)
   await call('default', { id: second.id })
   assert.equal((await call('list')).default, second.id)
   assert.deepEqual(await results(), [['second']])
+  await assert.rejects(write(undefined, 'denied'), /read-only/)
+  await write(first.id, 'changed-again')
+  assert.deepEqual(await results(first.id), [['changed-again']])
+  const setReadOnly = async (item, readOnly) => {
+    await call('save', { id: item.id, name: item.name, memo: item.memo, readOnly })
+    await call('list')
+  }
+  await setReadOnly(first, true)
+  assert.deepEqual(await permissions(), { [first.id]: true, [second.id]: true })
+  assert.ok(!exposed())
+  await setReadOnly(second, false)
+  assert.deepEqual(await permissions(), { [first.id]: true, [second.id]: false })
+  assert.ok(exposed())
+  await write(undefined, 'now-writable')
+  assert.deepEqual(await results(), [['now-writable']])
   assert.equal((await call('list_objects', { id: first.id })).objects[0].name, 'sample')
   assert.equal((await call('describe_object', { id: first.id, arguments: { object_name: 'sample' } })).columns[0].name, 'value')
   await call('save', { name: 'hidden', memo: '', dsn: 'postgres://reader:test-password@localhost:5432/report' })

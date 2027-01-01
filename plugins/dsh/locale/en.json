@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "SQLX MCP",
-    "description": "Connect DeepSeek Harness directly to a SQL database to browse schemas and run read-only queries."
+    "description": "Connect to SQL databases, browse schemas and control MCP write access per instance."
   }
 }

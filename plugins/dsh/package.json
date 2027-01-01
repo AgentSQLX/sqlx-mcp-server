@@ -1,8 +1,8 @@
 {
   "name": "dsh-sqlx-mcp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "main": "./index.mjs",
-  "description": "Connect DeepSeek Harness directly to a SQL database to browse schemas and run read-only queries.",
+  "description": "Connect to SQL databases, browse schemas and control MCP write access per instance.",
   "author": "AgentSQLX",
   "license": "MIT",
   "homepage": "https://github.com/AgentSQLX/sqlx-mcp-server/tree/main/plugins/dsh#readme",

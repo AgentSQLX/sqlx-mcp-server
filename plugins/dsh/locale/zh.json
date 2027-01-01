@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "SQLX MCP",
-    "description": "在 DeepSeek Harness 中直连数据库，浏览表结构并执行只读查询。"
+    "description": "直连 SQL 数据库，浏览表结构，按实例设置 MCP 读写权限。"
   }
 }

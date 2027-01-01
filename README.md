@@ -24,7 +24,7 @@ The SQLite driver is `modernc.org/sqlite`, so SQLite builds can run with `CGO_EN
 
 ## Agent plugins
 
-Version 0.3.0 of the DSH plugin manages multiple database connections in the
+Version 0.4.0 of the DSH plugin manages per-instance MCP access in the
 Desktop and Web plugin settings. It starts its own bundled stdio helper.
 For Orca or a remote DSH gateway, start the HTTP server with the
 [quick start](#quick-start) below.
@@ -35,7 +35,7 @@ choose. For a direct installation, follow the linked guides.
 
 | Plugin | Where to find it | Access |
 | --- | --- | --- |
-| [DeepSeek Harness](plugins/dsh/README.md) | Add the [AgentSQLX index](https://raw.githubusercontent.com/AgentSQLX/dsh-index/main/index.json) under **Plugins → Discover**. | In 0.3.0+, select **Add instance** and use a read-only database account. Set `SQLX_MCP_URL` explicitly for remote OAuth or token mode. |
+| [DeepSeek Harness](plugins/dsh/README.md) | Add the [AgentSQLX index](https://raw.githubusercontent.com/AgentSQLX/dsh-index/main/index.json) under **Plugins → Discover**. | New direct connections allow writes within database permissions. Select **Read only** to block `execute` for one instance. Set `SQLX_MCP_URL` explicitly for remote OAuth or token mode. |
 | [Orca](plugins/orca/README.md) | **Settings → Plugins**, or [install the Git release](https://github.com/AgentSQLX/orca-sqlx#install). | Review the manifest, then sign in to `http://127.0.0.1:8088/mcp` under **Settings → MCP servers**. |
 
 Limit each grant to the required instances, leave writes disabled and use a
@@ -55,7 +55,7 @@ For Orca, review the access and follow the approval prompt.
 ```sh
 # DeepSeek Harness, with pnpm on PATH
 # Use the filename of the version you downloaded.
-dsh plugin --profile web add "$PWD/dsh-sqlx-mcp-0.3.0.tgz"
+dsh plugin --profile web add "$PWD/dsh-sqlx-mcp-0.4.0.tgz"
 
 # Orca, in a directory without an existing orca/ folder
 tar -xzf sqlx-mcp-orca.tar.gz

@@ -1,5 +1,5 @@
 // Uses the same connection model as the administration UI. DSH keeps the
-// original credentials on the host and opens SQLite files read-only.
+// original credentials on the host and applies access per instance.
 function Editor({ initial, t, onCancel, onSave, onTest }) {
   const [form, setForm] = useState(initial)
   const [pending, setPending] = useState('')
@@ -51,7 +51,7 @@ function Editor({ initial, t, onCancel, onSave, onTest }) {
       'Enter a SQLite file path': '请输入 SQLite 文件路径。',
       'Port must be 1–65535': '端口范围为 1 到 65535。',
       'Unsupported database type': '不支持此数据库类型。',
-      'SQLite options are not supported': 'SQLite 不支持附加参数，文件始终以只读方式打开。',
+      'SQLite options are not supported': 'SQLite 不支持附加参数。',
       'Encode # as %23 in the DSN': '请将连接串中的 # 编码为 %23。',
       'Invalid percent encoding': '请检查百分号编码。',
       'Parameters must use key=value': '参数格式应为 key=value。',
@@ -131,15 +131,15 @@ function Editor({ initial, t, onCancel, onSave, onTest }) {
       form.edit ? t('Edit instance', '编辑实例') : t('Add instance', '添加实例')),
     field('name', t('Instance name', '实例名称'), form.name, name => setForm({ ...form, name }),
       { placeholder: defaultName(form), 'data-testid': 'instance-name' }),
-    form.hidden ? h('p', { style: hint }, t('The saved connection cannot be displayed safely. You can edit its name and notes.',
-      '为保护凭据，已隐藏连接信息。可以修改实例名称和备注。')) :
+    form.hidden ? h('p', { style: hint }, t('The saved connection is hidden to protect its credentials.',
+      '为保护凭据，已隐藏连接信息。')) :
       h('div', { style: stack },
         c && h('div', { style: line },
           select('type', t('Database type', '数据库类型'), c.type === 'postgresql' ? 'postgres' : c.type,
             type => change(switchType(c, type)), groups.map(([label, types]) =>
               h('optgroup', { key: label, label }, ...types.map(type => option(type, labels[type]))))),
           sqlite && select('storage', t('Storage', '存储方式'), c.sqliteMode, value => update('sqliteMode', value),
-            [option('memory', t('Memory', '内存')), option('file', t('File (read-only)', '文件（只读）'))])),
+            [option('memory', t('Memory', '内存')), option('file', t('File', '文件'))])),
         sqlite && (c.sqliteMode === 'memory'
           ? h('p', { style: hint }, t('In-memory data is cleared when the connection closes.', '关闭连接后，内存中的数据会清空。'))
           : input('path', t('Absolute file path on the DSH host', 'DSH 主机上的文件绝对路径'), { placeholder: '/data/app.db' })),
@@ -165,8 +165,22 @@ function Editor({ initial, t, onCancel, onSave, onTest }) {
           '已隐藏原凭据。更改驱动、主机、端口、用户名、SQL Server 实例或连接参数时，请重新输入凭据。')),
         form.parseError && h('p', { role: 'alert', style: errorStyle }, explain(form.parseError))),
     field('memo', t('Notes', '备注'), form.memo, memo => setForm({ ...form, memo })),
-    h('p', { style: hint }, t('Use a read-only account. DSH stores the connection string in its credentials on this host.',
-      '请使用只读账号。连接串保存在 DSH 主机的凭据存储中。')),
+    h('div', { style: { ...stack, gap: 6 } },
+      h('label', { style: { ...line, gap: 8, width: 'fit-content', cursor: busy ? 'default' : 'pointer' } },
+        h('input', { type: 'checkbox', name: 'readOnly', 'data-testid': 'instance-read-only',
+          style: { width: 16, height: 16, margin: 0, accentColor: 'var(--dsw-alias-state-business-primary)' },
+          checked: form.readOnly, disabled: busy, onChange: e => updateConnection({ readOnly: e.target.checked }) }),
+        t('Read only', '只读')),
+      h('p', { style: hint }, form.readOnly
+        ? t('MCP blocks the execute tool for this instance.', '此实例禁用 MCP 的 execute 工具。')
+        : t('MCP allows the execute tool for this instance.', '此实例允许使用 MCP 的 execute 工具。')),
+      sqlite ? c.sqliteMode === 'file' && h('p', { style: hint }, form.readOnly
+        ? t('DSH opens an existing SQLite file read-only.', 'DSH 以只读方式打开已有的 SQLite 文件。')
+        : t('DSH needs read and write access to an existing SQLite file.', 'DSH 需要对已有的 SQLite 文件具有读写权限。'))
+        : h('p', { style: hint }, t('The database account determines which SQL operations are allowed.',
+          '实际可执行的 SQL 操作取决于数据库账号权限。'))),
+    h('p', { style: hint }, t('DSH stores the connection string in its credentials on this host.',
+      '连接串保存在 DSH 主机的凭据存储中。')),
     result && h('p', { role: result.ok ? 'status' : 'alert', style: result.ok ? hint : errorStyle,
       'data-testid': 'connection-test-result' }, result.message),
     h('div', { style: line },

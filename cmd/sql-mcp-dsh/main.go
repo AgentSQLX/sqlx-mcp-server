@@ -1,4 +1,4 @@
-// Command sql-mcp-dsh serves read-only DSH instances over MCP stdio.
+// Command sql-mcp-dsh serves DSH database instances over MCP stdio.
 // Accept only a host-provided DSN, catalog or management request. Never discover settings
 // from the agent's working directory, the management store or CLI arguments.
 package main
@@ -26,6 +26,7 @@ import (
 
 	"github.com/AgentSQLX/sqlx-mcp-server/internal/config"
 	"github.com/AgentSQLX/sqlx-mcp-server/internal/dsn"
+	"github.com/AgentSQLX/sqlx-mcp-server/internal/routing"
 	"github.com/AgentSQLX/sqlx-mcp-server/internal/server"
 )
 
@@ -52,7 +53,7 @@ func main() {
 	}
 }
 
-func connection(raw string) (string, error) {
+func connection(raw string, readOnly bool) (string, error) {
 	cfg, err := dsn.Parse(raw)
 	if err != nil {
 		return "", errors.New("set SQLX_DSH_DSN to a valid database URL")
@@ -60,7 +61,7 @@ func connection(raw string) (string, error) {
 	switch cfg.Driver {
 	case dsn.DriverSQLite:
 		// Rebuild from the decoded path. Never forward open flags or startup
-		// pragmas from the input. mode=ro also prevents creating missing files.
+		// pragmas from the input. Both modes require an existing file.
 		if cfg.Database == ":memory:" {
 			return "sqlite://:memory:", nil
 		}
@@ -71,7 +72,11 @@ func connection(raw string) (string, error) {
 		if !filepath.IsAbs(path) {
 			return "", errors.New("SQLite requires an absolute path or :memory:")
 		}
-		return "sqlite://" + (&url.URL{Path: filepath.ToSlash(path)}).EscapedPath() + "?mode=ro", nil
+		mode := "rw"
+		if readOnly {
+			mode = "ro"
+		}
+		return "sqlite://" + (&url.URL{Path: filepath.ToSlash(path)}).EscapedPath() + "?mode=" + mode, nil
 	case dsn.DriverClickHouse:
 		// ClickHouse debug logs go directly to stdout, corrupting MCP frames.
 		u, _ := url.Parse(raw) // already parsed by dsn.Parse
@@ -83,7 +88,8 @@ func connection(raw string) (string, error) {
 }
 
 func serve(ctx context.Context, raw string, in io.Reader, out io.Writer) error {
-	conn, err := connection(raw)
+	// Legacy single-DSN connections retain their previous read-only behavior.
+	conn, err := connection(raw, true)
 	if err != nil {
 		return err
 	}
@@ -113,8 +119,11 @@ func listen(ctx context.Context, s *mcpserver.MCPServer, in io.Reader, out io.Wr
 func safeErrors(next mcpserver.ToolHandlerFunc) mcpserver.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		result, err := next(ctx, req)
+		if errors.Is(err, routing.ErrInstanceReadOnly) {
+			return mcp.NewToolResultError(routing.ErrInstanceReadOnly.Error()), nil
+		}
 		if err != nil || result == nil || result.IsError {
-			return mcp.NewToolResultError("Database request failed. Check the instance ID, read-only query, schema and permissions."), nil
+			return mcp.NewToolResultError("Database request failed. Check the instance ID, SQL and database permissions."), nil
 		}
 		return result, nil
 	}

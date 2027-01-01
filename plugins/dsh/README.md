@@ -2,28 +2,42 @@
 
 In Desktop or Web, manage multiple SQL databases directly from the plugin page.
 DSH starts a bundled Go helper over stdio. No separate HTTP service, SQLX
-login or MCP token is needed. Use a database account with read-only access.
+login or MCP token is needed. Use a database account with only the privileges you need.
 
 ## Connect a database
 
-1. Install the packaged **SQLX MCP** bundle (version 0.3.0 or later) on the
+1. Install the packaged **SQLX MCP** bundle (version 0.4.0 or later) on the
    DSH host and enable it. Open **Plugins → SQLX MCP → Settings**.
 2. Select **Add instance**. Give it a name and notes, or leave the name
    blank to generate one. Choose a database type and enter the connection
    fields, or paste a connection string to populate them. Expand **Advanced
    parameters** for driver options such as TLS. SQLite defaults to memory.
-   File mode opens an existing absolute path on the DSH host read-only.
-3. **Test connection** runs a short database check without saving. **Save**
+   File mode requires an existing file at an absolute path on the DSH host.
+3. Leave **Read only** unchecked to allow writes through MCP, or select it
+   to block `execute` for this instance. You can change this later with **Edit**.
+4. **Test connection** runs a short database check without saving. **Save**
    stores the instance independently of the test. The first becomes the default.
-4. Use the star to change the default. The other controls test a connection,
+5. Use the star to change the default. The other controls test a connection,
    browse tables and columns, edit the instance or delete it. Removing an
    instance leaves its database intact. Removing the default selects the
    first remaining instance.
 
-The local helper provides `list_instances`, `list_objects`, `describe_object`
-and `query`, all prefixed with `mcp__sqlx__`. Omit `instance` to use the
-default, or pass an ID from `list_instances`. A misspelled ID fails.
-The local helper omits `execute`. Use database permissions to restrict access.
+## Access per instance
+
+New instances allow `execute` by default. This exposes the tool to agents
+in this profile. The database still enforces its own permissions. **MCP
+read/write** describes the plugin setting, not a test of the account's grants.
+A connection test reads data only. Existing 0.2 and 0.3 connections keep
+their previous read-only setting until explicitly changed.
+
+- `query` keeps its read checks. Use `execute` for writes. For strict read-only
+  access, also restrict the database account itself.
+- When all instances are read-only, the helper omits `execute`. For a mixed
+  catalog it checks the selected instance on every call, including the default.
+  SQLite files open in `ro` or `rw` mode accordingly. Neither creates a file.
+- `list_instances` reports each ID and its MCP `read_only` flag. Omit `instance`
+  to use the default or pass an ID to `query`, `execute`, `list_objects` or
+  `describe_object`. A misspelled ID fails. Tool names start with `mcp__sqlx__`.
 
 **Storage and scope.** Instances are available to agents in this DSH profile.
 Names and notes appear in tool results. Keep secrets out of them. The profile
@@ -41,7 +55,7 @@ with pnpm on PATH. For Desktop, use the app's plugin manager or quit the
 app and use the CLI shipped with Desktop and `--profile desktop`.
 
 ```sh
-dsh plugin --profile web add "$PWD/dsh-sqlx-mcp-0.3.0.tgz"
+dsh plugin --profile web add "$PWD/dsh-sqlx-mcp-0.4.0.tgz"
 ```
 
 The default archive includes Linux, macOS and Windows helpers for amd64

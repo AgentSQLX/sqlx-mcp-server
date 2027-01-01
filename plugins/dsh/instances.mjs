@@ -30,9 +30,15 @@ async function read(ctx, ref) {
   if (!ref) return { instances: [], default: '' }
   const stored = await ctx.credentials.resolve(ref)
   if (!stored?.value || stored.source !== 'file') throw new Problem('missing')
-  if (ref.startsWith(prefix)) return JSON.parse(stored.value)
+  if (ref.startsWith(prefix)) {
+    const catalog = JSON.parse(stored.value)
+    // 0.3.0 did not store permissions. Keep those instances read-only until
+    // their owner explicitly clears the checkbox.
+    for (const row of catalog.instances) row.readOnly = row.readOnly !== false
+    return catalog
+  }
   // v0.2.0 stored one raw DSN. Upgrade lazily on the first successful edit.
-  return { instances: [{ id: legacyId, name: 'SQLX', memo: '', dsn: stored.value }], default: legacyId }
+  return { instances: [{ id: legacyId, name: 'SQLX', memo: '', dsn: stored.value, readOnly: true }], default: legacyId }
 }
 
 async function persist(ctx, previous, catalog, revision) {
@@ -72,26 +78,28 @@ export function databaseManagement(ctx, command) {
     if (action === 'list') {
       const items = []
       for (const item of instances) {
-        const { id, name, memo } = item
+        const { id, name, memo, readOnly } = item
         try {
           const { result } = await run({ action: 'inspect', dsn: item.dsn })
           const { driver, host, port, database, user } = result
-          items.push({ id, name, memo, driver, host, port, database, user })
+          items.push({ id, name, memo, readOnly, driver, host, port, database, user })
         } catch {
           if (signal.aborted) throw new Problem('aborted')
-          items.push({ id, name, memo, unavailable: true })
+          items.push({ id, name, memo, readOnly, unavailable: true })
         }
       }
       return { instances: items, default: catalog.default, revision: snapshot.revision }
     }
     if (id && !row) throw new Problem('conflict')
     if (action === 'test' || action === 'save') {
+      if (input.readOnly !== undefined && typeof input.readOnly !== 'boolean') throw new Problem('invalid')
+      const readOnly = input.readOnly ?? row?.readOnly ?? false
       const dsn = input.dsn === undefined ? row?.dsn : check(input.dsn, 8192)
       if (!dsn) throw new Problem('invalid')
       const previous = input.dsn === undefined ? undefined : row?.dsn
       if (action === 'test') {
         const start = Date.now()
-        await run({ action, dsn, previous })
+        await run({ action, dsn, previous, readOnly })
         return { latency_ms: Date.now() - start }
       }
       if (!ctx.settings.writable) throw new Problem('readonly')
@@ -100,7 +108,7 @@ export function databaseManagement(ctx, command) {
       const { privateDSN } = await run({ action: 'inspect', dsn, previous })
       if (!privateDSN) throw new Problem('invalid')
       const savedId = row?.id ?? 'db-' + randomBytes(6).toString('hex')
-      const saved = { id: savedId, name: name || savedId, memo, dsn: privateDSN }
+      const saved = { id: savedId, name: name || savedId, memo, readOnly, dsn: privateDSN }
       if (row) Object.assign(row, saved)
       else instances.push(saved)
       if (!catalog.default) catalog.default = saved.id
@@ -108,7 +116,7 @@ export function databaseManagement(ctx, command) {
       if (!row) throw new Problem('invalid')
       if (action === 'edit') {
         const { result } = await run({ action: 'inspect', dsn: row.dsn })
-        return { dsn: result.dsn, has_secret: result.has_secret, hidden: result.hidden }
+        return { dsn: result.dsn, has_secret: result.has_secret, hidden: result.hidden, readOnly: row.readOnly }
       }
       if (action === 'list_objects' || action === 'describe_object') {
         const { result } = await run({ action, dsn: row.dsn, arguments: input.arguments })

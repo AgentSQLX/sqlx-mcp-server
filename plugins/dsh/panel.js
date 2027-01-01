@@ -144,7 +144,7 @@ window.__ModuleLoader__.load({
           if (turn === seq.current) setTests(prev => ({ ...prev, [item.id]: value }))
         }
         mark({ pending: true })
-        try { mark({ ok: true, ...await request(t, 'test', { revision: list.revision, id: item.id }) }) }
+        try { mark({ ok: true, ...await request(t, 'test', { revision: list.revision, id: item.id, readOnly: item.readOnly }) }) }
         catch (e) { mark({ ok: false, error: e.message }) }
       }
       function card(item) {
@@ -159,6 +159,8 @@ window.__ModuleLoader__.load({
           h('div', { style: { ...line, gap: 8 } },
             h('strong', { style: { overflowWrap: 'anywhere', fontSize: 14 } }, item.name),
             h('span', { style: { ...hint, fontSize: 12 } }, labels[item.driver] || item.driver),
+            h('span', { style: { ...hint, fontSize: 12, border, borderRadius: 'var(--dsw-radius-md)', padding: '1px 7px' } },
+              item.readOnly ? t('MCP read-only', 'MCP 只读') : t('MCP read/write', 'MCP 读写')),
             active && h('span', { style: { color: 'var(--dsw-alias-state-business-primary)', fontSize: 12 } }, t('Default', '默认')),
             h('div', { style: { ...line, gap: 3, marginLeft: 'auto' } },
               action('star', active ? t('Default instance', '默认实例') : t('Set default', '设为默认'),
@@ -168,7 +170,7 @@ window.__ModuleLoader__.load({
               action('edit', t('Edit', '编辑'), () => run(async () => {
                 const revision = list.revision
                 const stored = await request(t, 'edit', { id: item.id, revision })
-                edit({ form: editForm(item, stored), revision })
+                edit({ form: { ...editForm(item, stored), readOnly: item.readOnly }, revision })
               }), !config.writable),
               action('remove', t('Delete', '删除'), () => ask({ item, revision: list.revision }), !config.writable, { color: danger }))),
           target && h('div', { style: { ...hint, overflowWrap: 'anywhere' } }, target),
@@ -184,18 +186,24 @@ window.__ModuleLoader__.load({
       }
 
       if (editor) return h(Editor, { initial: editor.form, t, onCancel: () => edit(null),
-        onTest: draft => request(t, 'test', { revision: editor.revision, id: draft.edit ? draft.id : undefined, ...testRequest(draft).body }),
-        onSave: draft => change('save', { ...saveRequest(draft).body, id: draft.edit ? draft.id : undefined }, editor.revision),
+        onTest: draft => request(t, 'test', {
+          ...testRequest(draft).body, revision: editor.revision, id: draft.edit ? draft.id : undefined, readOnly: draft.readOnly,
+        }),
+        onSave: draft => change('save', {
+          ...saveRequest(draft).body, id: draft.edit ? draft.id : undefined, readOnly: draft.readOnly,
+        }, editor.revision),
       })
       if (browse) return h(Schema, { instance: browse.item, revision: browse.revision, t, back: () => open(null) })
       return h('section', { style: stack, 'data-sqlx': 'instances' },
         h('div', { style: line },
           h('h4', { style: { margin: 0, fontSize: 15, fontWeight: 550 } }, t('Database instances', '数据库实例')),
-          h('span', { style: hint }, t('Read only', '只读')),
           h('div', { style: { ...line, marginLeft: 'auto' } },
             h(Button, { size: 'sm', title: t('Refresh', '刷新'), 'aria-label': t('Refresh instances', '刷新实例'), onClick: load }, icon('refresh')),
             h(Button, { variant: 'primary', disabled: busy || !list || !config.writable, icon: icon('plus'),
-              onClick: () => { ask(null); edit({ form: newInstance(), revision: list.revision }) } }, t('Add instance', '添加实例')))),
+              onClick: () => { ask(null); edit({ form: { ...newInstance(), readOnly: false }, revision: list.revision }) } }, t('Add instance', '添加实例')))),
+        !!list?.instances.length && h('p', { style: hint }, t(
+          'MCP access is set per instance. Database account permissions still apply.',
+          '每个实例独立设置 MCP 读写权限，实际操作仍受数据库账号权限限制。')),
         error && h('p', { role: 'alert', style: { color: danger } }, error),
         !list ? !error && t('Loading…', '正在加载…') : list.instances.length
           ? h('div', { style: { borderTop: border } }, list.instances.map(card))

@@ -1,0 +1,133 @@
+name: Publish DSH to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published DSH release (dsh-sqlx-mcp@MAJOR.MINOR.PATCH)
+        required: true
+        type: string
+      dry_run:
+        description: Verify the release without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'AgentSQLX/sqlx-mcp-server' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease &&
+        startsWith(github.event.release.tag_name, 'dsh-sqlx-mcp@')) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      digest: ${{ steps.bundle.outputs.digest }}
+    steps:
+      - name: Resolve the published tag on main
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          stable='^dsh-sqlx-mcp@(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          [[ $TAG =~ $stable ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/releases/tags/$TAG" | jq -e '.draft == false and .prerelease == false'
+          sha=$(gh api "$repo/commits/tags/$TAG" --jq .sha)
+          [[ $GITHUB_EVENT_NAME != release || $GITHUB_SHA == "$sha" ]]
+          [[ $(gh api "$repo/compare/$sha...main" --jq .merge_base_commit.sha) == "$sha" ]]
+          printf 'tag=%s\nsha=%s\n' "$TAG" "$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.release.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Check the release archive
+        id: bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          file="dsh-sqlx-mcp-${TAG#*@}.tgz"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$file" -p SHA256SUMS -D dist
+          cd dist
+          digest=$(sha256sum "$file" | cut -d' ' -f1)
+          grep -Fx "$digest  $file" SHA256SUMS
+          tar -xOzf "$file" package/package.json | jq -e --arg tag "$TAG" \
+            --slurpfile src ../plugins/dsh/package.json '
+            .name + "@" + .version == $tag and .name == $src[0].name and
+            .version == $src[0].version and .repository == $src[0].repository'
+          tar -tzf "$file" > files.txt
+          for arch in amd64 arm64; do
+            for target in linux-$arch darwin-$arch windows-$arch.exe; do
+              grep -Fx "package/bin/sql-mcp-dsh-$target" files.txt
+            done
+          done
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "SQLX_TEST_PACKAGE=$PWD/$file" >> "$GITHUB_ENV"
+      - name: Install and test the actual release without publishing privileges
+        run: make test-plugins
+
+  publish:
+    needs: verify
+    if: github.event_name == 'release' || !inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm-dsh
+    concurrency:
+      group: npm-dsh
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ needs.verify.outputs.tag }}
+      DIGEST: ${{ needs.verify.outputs.digest }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Download only the verified tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="dsh-sqlx-mcp-${TAG#*@}.tgz"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$file"
+          echo "$DIGEST  $file" | sha256sum --check
+          echo "FILE=$file" >> "$GITHUB_ENV"
+      - name: Publish via npm trusted publishing and verify registry integrity
+        run: |
+          integrity="sha512-$(openssl dgst -sha512 -binary "$FILE" | openssl base64 -A)"
+          url="https://registry.npmjs.org/dsh-sqlx-mcp/${TAG#*@}"
+          status=$(curl -sS -o metadata.json -w '%{http_code}' "$url")
+          case "$status" in
+            200) echo "Already published, verifying integrity" ;;
+            404) npm publish "./$FILE" --access public --ignore-scripts --registry=https://registry.npmjs.org/ ;;
+            *) echo "::error::Registry returned $status"; exit 1 ;;
+          esac
+          for attempt in {1..30}; do
+            if curl -fsS "$url" -o metadata.json; then
+              jq -e --arg want "$integrity" '.dist.integrity == $want' metadata.json
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Timed out waiting for $TAG"
+          exit 1

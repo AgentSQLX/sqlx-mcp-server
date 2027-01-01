@@ -57,7 +57,42 @@ A raw Git subdirectory or `npm publish` in `plugins/dsh` lacks the release
 helpers. For the DSH Discover index, use the published npm version as the
 install source. Keep the previous Git versions for existing clients.
 
-## Publishing
+## Publishing a standalone DSH version
+
+After CI passes on main, build with `make plugins` at that commit. Create a
+GitHub Release named `dsh-sqlx-mcp@MAJOR.MINOR.PATCH` with the plugin version
+from `plugins/dsh/package.json`. Attach the complete npm tarball and a
+`SHA256SUMS` file generated from its directory. Use a draft until both assets
+are uploaded. Leave the server release marked as the latest GitHub release.
+
+Publishing the stable release triggers [Publish DSH to npm](../.github/workflows/publish-dsh.yml).
+It validates the tag and bundle and tests the downloaded archive. Only the
+second job can publish. It checks the digest again, publishes the same archive
+and verifies the npm integrity value. An existing version must match exactly.
+After npm serves the version, update the
+[DSH Discover index](https://github.com/AgentSQLX/dsh-index) with the npm
+publication time and test a fresh install.
+
+Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+once for this package. Limit the GitHub environment `npm-dsh` to branch
+`main` and tags `dsh-sqlx-mcp@*`. In npm select GitHub Actions, allow
+direct publishing and use these exact settings, or run as a maintainer:
+
+```bash
+npm trust github dsh-sqlx-mcp --repo=AgentSQLX/sqlx-mcp-server \
+  --file=publish-dsh.yml --environment=npm-dsh --allow-publish
+```
+
+No npm access token is needed in GitHub. To test an existing release without
+publishing, run the following from main. For a failed publication, first check
+the registry and retry with `-f dry_run=false`. A version previously staged on
+npm must be approved separately in account settings under Staged Packages.
+
+```bash
+gh workflow run publish-dsh.yml --ref main -f tag=dsh-sqlx-mcp@0.4.0 -f dry_run=true
+```
+
+## Publishing a server release
 
 1. Wait for CI on the merge commit in `main`, and build the archives from exactly
    that commit.
